@@ -20,7 +20,7 @@ export const cfg = {
   appUrl: (env('APP_URL') || env('RENDER_EXTERNAL_URL')).replace(/\/+$/, ''),
   secret: env('SECRET_KEY'),
   operators: list('OPERATOR_EMAILS'),                              /* who may open /admin */
-  signupCode: env('SIGNUP_CODE'),                                  /* if set, only people with the code can create a company */
+  signupCode: env('SIGNUP_CODE'),                                  /* if set, a company without the code waits until the operator activates it */
   legal: { name: env('LEGAL_NAME'), address: env('LEGAL_ADDRESS'), email: env('LEGAL_EMAIL'), checked: env('LEGAL_CHECKED') === '1' },   /* shown on the legal pages; LEGAL_CHECKED=1 once a lawyer has read them */
   hosting: env('HOSTING_NAME'),                                    /* e.g. Render (Frankfurt), for the privacy page */
   mail: { key: env('RESEND_API_KEY'), from: env('MAIL_FROM'), url: env('RESEND_URL', 'https://api.resend.com') },
@@ -29,6 +29,7 @@ export const cfg = {
     claudeUrl: env('ANTHROPIC_URL', 'https://api.anthropic.com'), openaiUrl: env('OPENAI_URL', 'https://api.openai.com'),
     perPerson: +env('AI_PER_PERSON_A_DAY', '20'), total: +env('AI_TOTAL_A_DAY', '500'),
   },
+  google: { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), authUrl: env('GOOGLE_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth'), tokenUrl: env('GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token') },
   slack: { id: env('SLACK_CLIENT_ID'), secret: env('SLACK_CLIENT_SECRET'), signing: env('SLACK_SIGNING_SECRET'), url: env('SLACK_URL', 'https://slack.com') },
   teams: { id: env('TEAMS_APP_ID'), secret: env('TEAMS_APP_SECRET'), tenant: env('TEAMS_TENANT_ID'), login: env('TEAMS_LOGIN_URL', 'https://login.microsoftonline.com'), keys: env('TEAMS_KEYS_URL', 'https://login.botframework.com/v1/.well-known/keys') },
   filesPerCompany: +env('FILES_MB_PER_COMPANY', '1000'),
@@ -47,6 +48,7 @@ cfg.base = cfg.appUrl || `http://localhost:${cfg.port}`;           /* the addres
 cfg.mailOn = !!(cfg.mail.key && cfg.mail.from);
 cfg.aiOn = !!(cfg.ai.claude || (cfg.ai.openai && cfg.ai.model));
 if (cfg.ai.openai && !cfg.ai.claude && !cfg.ai.model) console.log('OPENAI_API_KEY is set, but AI_MODEL is empty. Set AI_MODEL to the OpenAI model you want, and the coach will answer.');
+cfg.googleOn = !!(cfg.google.id && cfg.google.secret);
 cfg.slackOn = !!(cfg.slack.id && cfg.slack.secret && cfg.slack.signing);
 cfg.teamsOn = !!(cfg.teams.id && cfg.teams.secret);
 

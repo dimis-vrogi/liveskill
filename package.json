@@ -7,7 +7,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test --test-concurrency=1 test/1-rules.test.js test/2-accounts.test.js test/3-messages.test.js test/4-setup.test.js"
+    "test": "node --test --test-concurrency=1 test/1-rules.test.js test/2-accounts.test.js test/3-messages.test.js test/4-setup.test.js test/5-google.test.js"
   },
   "engines": { "node": ">=20" },
   "dependencies": {

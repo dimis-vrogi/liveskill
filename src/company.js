@@ -2,7 +2,7 @@
 import { cfg } from './config.js';
 import { on, Oops, json, sendJson, send, limit, text, whole, id, signIn, noRight, notFound, site } from './http.js';
 import { TYPES, SHARED } from '../public/js/content.js';
-import { login, newToken, matches } from './auth.js';
+import { login, newToken, matches, NOPASS } from './auth.js';
 import { writeMail } from './mail.js';
 
 /* ---------- who may do what ---------- */
@@ -20,8 +20,8 @@ export async function addReadySkills(q, company, type) {
   for (const s of ready) if (!have.has(s.id)) await q(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, safe_el, safe_en, tech, pos) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [company, s.id, s.name[0], s.name[1], s.good[0], s.good[1], s.safe?.[0] || '', s.safe?.[1] || '', s.tech, ++pos]);
 }
-export async function createCompany(q, { name, type, user, person, title, sandbox = false }) {
-  const company = await q.val(`INSERT INTO companies (name, type, sandbox) VALUES ($1, $2, $3) RETURNING id`, [name, type, sandbox]);
+export async function createCompany(q, { name, type, user, person, title, sandbox = false, active = true }) {
+  const company = await q.val(`INSERT INTO companies (name, type, sandbox, active_at) VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END) RETURNING id`, [name, type, sandbox, active || sandbox]);
   await addReadySkills(q, company, type);
   if (sandbox) return { company };
   const m = await q.val(`INSERT INTO members (company_id, user_id, name, title, email, manager, owner, joined_at) VALUES ($1, $2, $3, $4, (SELECT email FROM users WHERE id = $2), true, true, now()) RETURNING id`, [company, user, person, title]);
@@ -62,7 +62,8 @@ export function routes(db) {
 
   /* ---------- people ---------- */
   on('POST /api/people', async c => {                   /* one person or a pasted list */
-    const me = manager(c), b = await json(c.req), rows = Array.isArray(b.people) ? b.people : [b];
+    const me = manager(c); if (!me.active) throw new Oops(403, 'Θα προσθέσετε άτομα μόλις ενεργοποιηθεί η εταιρεία σας. Μέχρι τότε δείτε πώς δουλεύει με τη φανταστική ομάδα.', 'You can add people as soon as your company is activated. Until then, see how it works with the invented team.', 'inactive');
+    const b = await json(c.req), rows = Array.isArray(b.people) ? b.people : [b];
     if (!rows.length || rows.length > 150) throw new Oops(400, 'Προσθέστε από 1 έως 150 άτομα τη φορά.', 'Add between 1 and 150 people at a time.', 'many');
     const clean = rows.map(r => ({ name: text(r.name, 80, 2, 'Κάθε άτομο χρειάζεται όνομα.', 'Every person needs a name.'), title: text(r.title, 60), email: r.email ? login(r.email) : null }));
     const ids = await db.tx(who(c), async q => {
@@ -193,7 +194,7 @@ export function routes(db) {
   on('POST /api/company/delete', async c => {
     const me = manager(c), b = await json(c.req); if (!me.owner) throw noRight(); limit(`delete ${me.user}`, 5, 60);
     const u = await db.system(q => q.one(`SELECT password FROM users WHERE id = $1`, [me.user]));
-    if (!await matches(b.password || '', u.password)) throw new Oops(400, 'Ο κωδικός δεν είναι σωστός.', 'The password is not right.', 'wrong');
+    if (u.password === NOPASS) throw new Oops(400, 'Μπαίνετε με Google. Βάλτε πρώτα έναν κωδικό στη σελίδα «Λογαριασμός».', 'You sign in with Google. Set a password on the Account page first.', 'nopass'); if (!await matches(b.password || '', u.password)) throw new Oops(400, 'Ο κωδικός δεν είναι σωστός.', 'The password is not right.', 'wrong');
     if (String(b.name || '').trim() !== me.company_name) throw new Oops(400, 'Γράψτε το όνομα της εταιρείας ακριβώς όπως φαίνεται.', 'Type the company’s name exactly as shown.', 'name');
     await db.system(q => q(`DELETE FROM companies WHERE id = $1`, [me.company])); sendJson(c.req, c.res);
   });

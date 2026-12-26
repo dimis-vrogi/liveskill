@@ -5,6 +5,7 @@ import { cfg } from './src/config.js';
 import { openDb } from './src/db.js';
 import { loadFiles, sendFile, send, sendJson, find, serve, Oops } from './src/http.js';
 import * as auth from './src/auth.js';
+import * as google from './src/google.js';
 import * as company from './src/company.js';
 import * as work from './src/work.js';
 import * as coach from './src/coach.js';
@@ -20,7 +21,7 @@ if (cfg.live && !cfg.dbUrl) { console.error('DATABASE_URL is missing. A live web
 
 loadFiles(path.join(path.dirname(fileURLToPath(import.meta.url)), 'public'));
 const db = await openDb(cfg.dbUrl, cfg.dataDir);
-for (const part of [auth, company, work, coach, state, slack, teams, pages]) part.routes(db);
+for (const part of [auth, google, company, work, coach, state, slack, teams, pages]) part.routes(db);
 push.routes(db, { anyHost: process.env.TEST_HOSTS === '1' });
 
 /* A page of another website must not be able to press buttons here. Slack and Microsoft sign their requests instead. */

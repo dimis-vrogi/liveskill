@@ -13,6 +13,7 @@ export const draft = L => cfg.legal.checked ? '' : `<p class="bar-note">${['Πρ
 /* Only the services that are switched on here */
 const services = L => [
   [esc(cfg.hosting || ['Πάροχος φιλοξενίας', 'Hosting provider'][L]), ['Φιλοξενεί τον ιστότοπο και τη βάση δεδομένων', 'Hosts the website and the database'][L]],
+  cfg.googleOn && ['Google', ['Μόνο αν πατήσετε «Συνέχεια με Google». Μας δίνει το όνομα και το email σας', 'Only if you press “Continue with Google”. It gives us your name and email'][L]],
   cfg.mailOn && ['Resend', ['Στέλνει τα email', 'Sends the emails'][L]],
   cfg.aiOn && [cfg.ai.claude ? 'Anthropic (Claude)' : 'OpenAI', ['Απαντά τις ερωτήσεις στον προπονητή, μόνο αν το επιτρέψει ο εργαζόμενος. Τα ονόματα της εταιρείας και των ανθρώπων της αφαιρούνται πρώτα', 'Answers questions to the coach, only if the employee allows it. The names of the company and its people are taken out first'][L]],
   cfg.slackOn && ['Slack', ['Μόνο αν το συνδέσει η εταιρεία', 'Only if the company connects it'][L]],
@@ -36,7 +37,7 @@ export const PRIVACY = {
     ]),
     p('Τη διεύθυνση IP την κρατάμε μόνο στη μνήμη, το πολύ για 24 ώρες, για να μην δοκιμάζει κανείς κωδικούς στη σειρά. Ο πάροχος φιλοξενίας μπορεί να κρατά δικά του τεχνικά αρχεία.'),
     h('Ποιος βλέπει τι'),
-    ul('Οι διαχειριστές της εταιρείας βλέπουν επιβεβαιωμένες δεξιότητες, όλους τους στόχους και τα πιστοποιητικά.', 'Μια απόδειξη που περιμένει τη βλέπει μόνο ο συνάδελφος που μπορεί να την επιβεβαιώσει. Αν δεν επιβεβαιωθεί, η εταιρεία δεν βλέπει το περιεχόμενό της.', 'Οι συνάδελφοι βλέπουν ποιος μπορεί να επιβεβαιώσει κάθε δεξιότητα και σε ποιο επίπεδο, για να ξέρουν ποιον να ρωτήσουν.', 'Τον προπονητή, τις εβδομάδες στη σειρά και την πρόοδο τα βλέπετε μόνο εσείς.', 'Όποιος λειτουργεί το LiveSkill βλέπει μόνο αριθμούς ανά εταιρεία. Στη βάση δεδομένων έχει πρόσβαση μόνο για τεχνικούς λόγους.'),
+    ul('Οι διαχειριστές της εταιρείας βλέπουν επιβεβαιωμένες δεξιότητες, όλους τους στόχους και τα πιστοποιητικά.', 'Μια απόδειξη που περιμένει τη βλέπει μόνο ο συνάδελφος που μπορεί να την επιβεβαιώσει. Αν δεν επιβεβαιωθεί, η εταιρεία δεν βλέπει το περιεχόμενό της.', 'Οι συνάδελφοι βλέπουν ποιος μπορεί να επιβεβαιώσει κάθε δεξιότητα και σε ποιο επίπεδο, για να ξέρουν ποιον να ρωτήσουν.', 'Τον προπονητή, τις εβδομάδες στη σειρά και την πρόοδο τα βλέπετε μόνο εσείς.', 'Όποιος λειτουργεί το LiveSkill βλέπει μόνο αριθμούς ανά εταιρεία, και το όνομα και το email του υπευθύνου μιας νέας εταιρείας μέχρι να ενεργοποιηθεί. Στη βάση δεδομένων έχει πρόσβαση μόνο για τεχνικούς λόγους.'),
     h('Τι δεν κάνουμε'),
     ul('Δεν διαβάζουμε μηνύματα ή email στο παρασκήνιο. Από το Slack και το Teams φτάνει μόνο το μήνυμα που διαλέγετε.', 'Δεν βαθμολογούμε και δεν κατατάσσουμε ανθρώπους, και δεν παίρνει κανένας αλγόριθμος αποφάσεις για εσάς.', 'Δεν πουλάμε στοιχεία και δεν έχουμε διαφημίσεις.'),
     h('Υπηρεσίες που χρησιμοποιούμε'), table(['Υπηρεσία', 'Τι κάνει'], services(0)),
@@ -58,7 +59,7 @@ export const PRIVACY = {
     ]),
     p('We keep your IP address only in memory, for 24 hours at most, so that nobody can try passwords one after the other. The hosting provider may keep technical logs of its own.'),
     h('Who sees what'),
-    ul('The company’s managers see confirmed skills, all goals and certificates.', 'A proof that is waiting is seen only by the colleague who can confirm it. If it is not confirmed, the company does not see what was in it.', 'Colleagues see who can confirm each skill and at which level, so they know whom to ask.', 'Only you see the coach, your weeks in a row and your progress.', 'Whoever runs LiveSkill sees only numbers per company. They access the database only for technical reasons.'),
+    ul('The company’s managers see confirmed skills, all goals and certificates.', 'A proof that is waiting is seen only by the colleague who can confirm it. If it is not confirmed, the company does not see what was in it.', 'Colleagues see who can confirm each skill and at which level, so they know whom to ask.', 'Only you see the coach, your weeks in a row and your progress.', 'Whoever runs LiveSkill sees only numbers per company, and the name and email of the owner of a new company until it is activated. They access the database only for technical reasons.'),
     h('What we don’t do'),
     ul('We don’t read messages or email in the background. From Slack and Teams, only the message you choose arrives.', 'We don’t score or rank people, and no algorithm makes decisions about you.', 'We don’t sell data and there are no ads.'),
     h('Services we use'), table(['Service', 'What it does'], services(1)),

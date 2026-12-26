@@ -32,7 +32,7 @@ addEventListener('popstate', () => { closeDialog(); draw(); });
 /* ---------- drawing ---------- */
 const theme = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 function bar(side) {
-  const inside = S.D, boss = inside && D().co && me().manager;
+  const at_gate = !!GATE[parts()[0]], inside = S.D && !(at_gate && D().co?.sandbox), boss = inside && !at_gate && D().co && me().manager;
   $('#bar').innerHTML = `<a class="brand" href="${inside ? '/app' : S.lang === 'en' ? '/en' : '/'}" ${inside ? '' : 'data-out'} aria-label="LiveSkill"><img src="/img/mark.svg" width="38" height="38" alt=""><b>LiveSkill</b></a>` +
     (boss ? `<div class="seg" role="group" aria-label="${t('Ποια σελίδα βλέπεις', 'Which page you are viewing')}"><button type="button" data-do="side" data-v="me" aria-pressed="${side === 'me'}">${t('Η σελίδα μου', 'My page')}</button><button type="button" data-do="side" data-v="co" aria-pressed="${side === 'co'}">${t('Εταιρεία', 'Company')}</button></div>` : '') +
     `<button type="button" class="ghost far wide" data-do="lang" lang="${S.lang === 'el' ? 'en' : 'el'}">${S.lang === 'el' ? 'English' : 'Ελληνικά'}</button><button type="button" class="ghost" data-do="theme" aria-label="${theme() === 'dark' ? t('Φωτεινό θέμα', 'Light theme') : t('Σκούρο θέμα', 'Dark theme')}">${icon(theme() === 'dark' ? 'sun' : 'moon')}</button>` +
@@ -42,10 +42,11 @@ function bar(side) {
 function notice(r) {
   const c = D().co; if (!c) return '';
   if (c.sandbox) return `<div class="bar-note no-print"><label for="as" style="margin:0">${t('Δοκιμή με φανταστική ομάδα. Βλέπετε ως', 'A trial with an invented team. You are viewing as')}</label><select id="as">${team().map(p => `<option value="${p.id}" ${p.id === mine() ? 'selected' : ''}>${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}</select><span class="grow"></span><a class="btn small" href="/signup" data-out>${t('Φτιάξτε τη δική σας εταιρεία', 'Create your own company')}</a></div>`;
+  if (!c.active && me().manager && r.view !== 'account') return `<div class="bar-note no-print"><span class="grow">${t('Ο λογαριασμός σας είναι έτοιμος. Προσαρμόστε τη λίστα δεξιοτήτων και δείτε τις σελίδες. Άτομα προσθέτετε μόλις ενεργοποιήσουμε την εταιρεία σας.', 'Your account is ready. Adjust the skill list and look around. You can add people as soon as we activate your company.')}</span>${me().owner ? `<form id="factivate" class="copy"><input type="text" id="acode" aria-label="${t('Κωδικός πρόσκλησης', 'Invitation code')}" placeholder="${t('Κωδικός πρόσκλησης', 'Invitation code')}" autocomplete="off"><button class="btn small" id="go">${t('Ενεργοποίηση', 'Activate')}</button></form>` : ''}</div>`;
   if (D().on.mail && me().email && !me().verified && r.view !== 'account') return `<div class="bar-note no-print"><span class="grow">${t(`Επιβεβαιώστε το email σας: ${esc(me().email)}. Μέχρι τότε δεν στέλνουμε προσκλήσεις και υπενθυμίσεις με email.`, `Confirm your email: ${esc(me().email)}. Until then we don’t send invitations and reminders by email.`)}</span><button type="button" class="btn small" data-do="verifyagain">${t('Στείλτε ξανά τον σύνδεσμο', 'Send the link again')}</button></div>`;
   return '';
 }
-const foot = () => `<a href="/privacy" target="_blank">${t('Απόρρητο', 'Privacy')}</a><a href="/terms" target="_blank">${t('Όροι χρήσης', 'Terms of use')}</a>${S.D?.co?.sandbox ? `<span>${t('Τα πρόσωπα και οι δουλειές είναι φανταστικά. Η δοκιμή σβήνεται μετά από μία ημέρα.', 'The people and jobs are invented. The trial is deleted after a day.')}</span>` : ''}`;
+const foot = () => `<a href="/privacy" target="_blank">${t('Απόρρητο', 'Privacy')}</a><a href="/terms" target="_blank">${t('Όροι χρήσης', 'Terms of use')}</a>${S.D?.co?.sandbox && !GATE[parts()[0]] ? `<span>${t('Τα πρόσωπα και οι δουλειές είναι φανταστικά. Η δοκιμή σβήνεται μετά από μία ημέρα.', 'The people and jobs are invented. The trial is deleted after a day.')}</span>` : ''}`;
 function draw(stay) {
   document.documentElement.lang = S.lang; const y = scrollY, x = $('.scroll')?.scrollLeft || 0, now = document.activeElement?.id;
   if (!S.D && !GATE[parts()[0]]) { location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
@@ -63,6 +64,7 @@ function draw(stay) {
   $('#nav').innerHTML = Object.entries(PAGES).filter(([k, v]) => D().co && v.side === side && !v.quiet && (!me().gone || GONE.includes(k))).map(([k, v]) => `<a href="/app/${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(v.icon)}${H(v.name)}${badge[k] ? `<b>${badge[k]}</b>` : ''}</a>`).join('') + (D().co ? `<small>${esc(me().name)}<br>${esc(side === 'co' || !me().title ? D().co.name : me().title)}</small>` : '');
   $('#view').innerHTML = notice(r) + (view === 'summary' ? summary() : (side === 'co' ? CO[view] : ME[view] || CO[view])());
   if (view === 'coach') { showThread(); loadThread(); } if (view === 'account') phoneBox(); if (view === 'summary' && !S.sum.data) loadSummary(); if (view === 'admin' && !S.admin) api('admin').then(a => { S.admin = a; draw(true); }).catch(fail);
+  if (view === 'account' && new URLSearchParams(location.search).get('google') === 'on') { history_('/app/account', true); toast(t('Το Google συνδέθηκε.', 'Google is connected.')); }
   if (view === 'settings') { const s = new URLSearchParams(location.search).get('slack'); if (s) { history_('/app/settings', true); toast({ yes: t('Το Slack συνδέθηκε.', 'Slack is connected.'), no: t('Το Slack δεν συνδέθηκε. Δοκιμάστε ξανά.', 'Slack was not connected. Try again.'), taken: t('Αυτό το Slack το χρησιμοποιεί ήδη άλλη εταιρεία.', 'Another company already uses this Slack.') }[s] || ''); } }
   $('#nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (stay) { scrollTo(0, y); if ($('.scroll')) $('.scroll').scrollLeft = x; if (now && !$('#dlg').open) $('#' + CSS.escape(now))?.focus({ preventScroll: true }); } else scrollTo(0, 0);
@@ -126,6 +128,7 @@ const DO = {
   unbadge: d => act(`badges/${d.id}/remove`, {}, t('Το σήμα αποσύρθηκε. Ο σύνδεσμος δεν ανοίγει πια.', 'The badge was withdrawn. Its link no longer opens.')),
   rebadge: d => act('badges', { skill: d.s, person: me().name }, null, { keep: true, then: () => openDialog('badge', { s: d.s }) }),
   certoff: d => act(`certs/${d.id}/remove`, {}, S.side === 'co' ? t('Το πιστοποιητικό αφαιρέθηκε.', 'The certificate was removed.') : t('Το πιστοποιητικό αφαιρέθηκε.', 'The certificate was removed.')),
+  activate: d => act('admin/activate', { id: d.id, on: d.on === '1' }, d.on === '1' ? t('Η εταιρεία ενεργοποιήθηκε.', 'The company is active.') : t('Η εταιρεία περιμένει ξανά.', 'The company is waiting again.'), { then: () => { S.admin = null; draw(true); } }),
   joinas: async () => { try { await api('join', { token: S.invite.token, asMe: true }); location.href = '/app'; } catch (e) { $('#ge2').textContent = e.message; } },
 
   /* company */
@@ -204,6 +207,8 @@ const next = () => { const n = new URLSearchParams(location.search).get('next') 
 const FORM = {
   flogin: () => gate('login', { login: val('login'), password: $('#password').value }, () => { location.href = next(); }),
   fsignup: f => gate(f.dataset.more ? 'companies' : 'signup', { company: val('company'), type: $('input[name=type]:checked').value, name: val('name'), title: val('title'), login: val('login'), password: $('#password')?.value, agree: $('#ok1')?.checked, code: val('code'), lang: S.lang }, () => { location.href = '/app/team'; }),
+  finvite: f => { const m = f.querySelector('input').value.trim().match(/\/join\/([\w-]{20,})/); if (m) go(`/join/${m[1]}`); else $('#ge3').textContent = t('Αυτό δεν μοιάζει με πρόσκληση. Ο σύνδεσμος έχει μέσα του τη λέξη «join».', 'This does not look like an invitation. The link has the word “join” in it.'); },
+  factivate: () => act('activate', { code: val('acode') }, t('Η εταιρεία σας ενεργοποιήθηκε. Προσθέστε τα άτομα.', 'Your company is active. Add your people.')),
   fforgot: () => gate('forgot', { login: val('login') }, () => { $('#fforgot').innerHTML = `<p class="mine">${t('Αν υπάρχει λογαριασμός με αυτό το email, ο σύνδεσμος είναι ήδη καθ’ οδόν. Κοιτάξτε και στα ανεπιθύμητα.', 'If there is an account with this email, the link is on its way. Check your spam folder too.')}</p>`; }),
   freset: () => gate('reset', { token: parts()[1], password: $('#password').value }, () => { location.href = '/app'; }),
   fjoin: () => gate('join', { token: S.invite.token, name: val('name'), login: val('login'), password: $('#password').value, agree: $('#ok1').checked, lang: S.lang }, () => { location.href = '/app/today'; }),
@@ -237,9 +242,9 @@ const FORM = {
   free: () => { const q = val('q'); if (!q) return; $('#q').value = ''; askLive(q, { q }); },
   fadd: async () => { const v = val('new'); if (!v) return; try { await api('skills', { name: v, need: 2 }); await reload(); draw(true); $('#new').value = ''; $('#new').focus(); toast(t('Προστέθηκε στη λίστα και στον πίνακα.', 'Added to the list and the team table.')); } catch (e) { $('#adderr').textContent = e.message; } },
   fname: () => act('me', { name: val('myname') }, t('Αποθηκεύτηκε.', 'Saved.')), fco: () => act('company', { name: val('coname') }, t('Αποθηκεύτηκε.', 'Saved.')),
-  fpass: async () => { $('#passerr').textContent = ''; try { await api('password', { old: $('#pold').value, password: $('#pnew').value }); $('#pold').value = $('#pnew').value = ''; toast(t('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.', 'Password changed. Your other devices were signed out.')); } catch (e) { $('#passerr').textContent = e.message; } },
+  fpass: async () => { $('#passerr').textContent = ''; try { await api('password', { old: $('#pold')?.value || '', password: $('#pnew').value }); $('#pnew').value = ''; if ($('#pold')) $('#pold').value = ''; else { await reload(); draw(true); } toast(t('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.', 'Password changed. Your other devices were signed out.')); } catch (e) { $('#passerr').textContent = e.message; } },
 };
-document.addEventListener('submit', e => { e.preventDefault(); FORM[e.target.id]?.(e.target); });
+document.addEventListener('submit', e => { if (e.target.dataset.plain !== undefined) return; e.preventDefault(); FORM[e.target.id]?.(e.target); });
 
 /* ---------- notifications on this device ---------- */
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;

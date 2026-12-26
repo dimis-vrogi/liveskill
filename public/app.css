@@ -144,3 +144,13 @@ dialog{width:min(620px,100vw);max-height:92dvh;padding:0;border:0;border-radius:
 .small-lang{display:none!important}@media(max-width:759px){.small-lang{display:inline-flex!important}}
 @media(max-width:359px){#bar [data-do=theme]{display:none}#bar>a.ghost{margin-left:auto}}
 @media(max-width:400px){.sees{font-size:15px}.sees td:not(:first-child),.sees th:not(:first-child){width:25%;padding-right:0;font-size:14px}}
+
+/* ---------- accounts for everyone: sign-in cards, two doors, small ticks ---------- */
+.card{padding:clamp(20px,3vw,32px);border-radius:20px;background:var(--bg);box-shadow:0 0 0 1px var(--line),0 14px 40px light-dark(#14103a14,#00000040)}
+.btn.big{width:100%;min-height:50px}.or{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;color:var(--mut);font-size:14px}.or::before,.or::after{content:"";height:1px;background:var(--line)}
+.doors{display:grid;margin-top:14px}.doors>li{display:grid;gap:8px;padding:18px 0;border-top:1px solid var(--line)}.gate .doors form{gap:8px}.gate .doors form[data-plain]{display:inline}.doors .btn{justify-self:start}
+.next{counter-reset:n;display:grid;gap:16px;margin-top:14px}.next li{position:relative;padding-left:46px}.next li::before{counter-increment:n;content:counter(n);position:absolute;left:0;top:0;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--l1);color:var(--i1);font-weight:700}.next b,.next span{display:block}
+.extra summary{min-height:44px;display:flex;align-items:center;color:var(--act);font-weight:600;cursor:pointer}.extra>div{margin-top:6px}
+.ticks{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:22px;color:var(--deep-mut);font-size:15px}.ticks li{display:flex;align-items:center;gap:7px}.ticks .i{color:#5fe0ef}
+.two-doors{display:grid;gap:20px;padding-bottom:0}.two-doors>div{padding:clamp(22px,3vw,34px);border-radius:20px;background:var(--mine);display:grid;gap:12px;align-content:start}.two-doors>div+div{background:var(--quiet)}.two-doors form{display:inline}.two-doors .row{margin-top:8px}@media(min-width:800px){.two-doors{grid-template-columns:1fr 1fr}}
+.bar-note .copy{flex:0 1 340px}@media(max-width:400px){.site-top a:not(.brand){padding:0 8px;font-size:14px}}

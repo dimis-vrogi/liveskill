@@ -35,6 +35,10 @@ For real use, change the `plan` line in `render.yaml` to `0.5c-512mb` ($7 a mont
 
 Another host works too, as long as it runs Node.js and gives a Postgres database. With Supabase as the database, use the "Session pooler" address (port 5432).
 
+## Who can sign up
+
+Anyone can create an account. While `SIGNUP_CODE` is filled in, a new company without the code can look around, but it adds its people only after you activate it at `/app/admin`. A link with the code in it, `/signup?code=THE-CODE`, activates at once. When the legal pages are ready, empty `SIGNUP_CODE` to let every company start by itself.
+
 Every setting is explained in `.env.example`.
 
 ## Optional extras
@@ -42,6 +46,7 @@ Every setting is explained in `.env.example`.
 | What | How |
 |---|---|
 | AI answers of the coach | Set `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` together with `AI_MODEL`. Without a key the ready questions still work. |
+| Continue with Google | In Google Cloud, make an OAuth client of type "Web application" with the redirect address `https://your-address/auth/google/back`, then fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. |
 | Slack | Create the app from `docs/slack-app.yaml`, then fill in `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. To let other companies install it, switch on Public Distribution in Slack. Each company then connects from its Settings. |
 | Microsoft Teams | Nothing to set here. Microsoft asks each company for its own bot, and the steps are in the website under Settings. One shared bot becomes possible once the app is in the Teams store. |
 | GitHub and Jira | Nothing to set. An employee pastes the address of a pull request or a ticket. |

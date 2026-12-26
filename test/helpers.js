@@ -8,7 +8,7 @@ Object.assign(process.env, {
   PORT: String(PORT), APP_URL: `http://localhost:${PORT}`, DATABASE_URL: process.env.TEST_DATABASE_URL || '', DATA_DIR: 'memory://', SECRET_KEY: 'test-secret-that-is-long-enough', QUIET: '1', JOBS: '0', TEST_HOSTS: '1',
   OPERATOR_EMAILS: 'boss@liveskill.test', LEGAL_EMAIL: 'hello@liveskill.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'LiveSkill <hello@liveskill.test>', RESEND_URL: `http://localhost:${OUT}/resend`,
   ANTHROPIC_API_KEY: 'sk-test', ANTHROPIC_URL: `http://localhost:${OUT}/claude`, SLACK_CLIENT_ID: '1.2', SLACK_CLIENT_SECRET: 'slack-secret', SLACK_SIGNING_SECRET: 'slack-signing', SLACK_URL: `http://localhost:${OUT}/slack`,
-  TEAMS_LOGIN_URL: `http://localhost:${OUT}/microsoft`, TEAMS_KEYS_URL: `http://localhost:${OUT}/microsoft/keys`, GITHUB_URL: `http://localhost:${OUT}/github`, ...(globalThis.EXTRA_ENV || {}),
+  TEAMS_LOGIN_URL: `http://localhost:${OUT}/microsoft`, TEAMS_KEYS_URL: `http://localhost:${OUT}/microsoft/keys`, GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret', GOOGLE_AUTH_URL: `http://localhost:${OUT}/google/auth`, GOOGLE_TOKEN_URL: `http://localhost:${OUT}/google/token`, GITHUB_URL: `http://localhost:${OUT}/github`, ...(globalThis.EXTRA_ENV || {}),
 });
 if (process.env.TEST_DATABASE_URL) { const { default: pg } = await import('pg'); const c = new pg.Client(process.env.TEST_DATABASE_URL); await c.connect(); await c.query('DROP SCHEMA IF EXISTS liveskill CASCADE'); await c.end(); }
 
@@ -27,6 +27,7 @@ const out = http.createServer(async (req, res) => {
   if (path.startsWith('/slack/api/')) return say({ ok: true });
   if (path === '/microsoft/keys') return say({ keys: [{ ...rsa.publicKey.export({ format: 'jwk' }), kid: 'k1', use: 'sig' }] });
   if (path.endsWith('/oauth2/v2.0/token')) return body.client_secret === 'wrong-secret' ? say({ error: 'invalid_client' }, 401) : say({ access_token: 'ms-token', expires_in: 3600 });
+  if (path === '/google/token') { const c = answers.google(body); return c ? say({ id_token: `x.${Buffer.from(JSON.stringify(c)).toString('base64url')}.x` }) : say({ error: 'invalid_grant' }, 400); }
   if (path.startsWith('/github/repos/')) return say({ title: 'Fix the rounding error' });
   if (path === '/push/gone') return say({}, 410);
   say({}, 201);
@@ -53,7 +54,7 @@ export class Browser {
   async state() { const r = await this.get('state'); if (r.status !== 200) throw new Error(`state ${r.status} ${JSON.stringify(r.body)}`); return r.body; }
 }
 export const PASS = 'τρία άσχετα πράγματα';
-export const plus = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+export const plus = n => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Athens' });
 export const mails = to => calls.filter(c => c.path === '/resend/emails' && (!to || c.body.to[0] === to));
 /* send now what would otherwise wait for the morning */
 export async function flush() { await db.system(q => q(`UPDATE outbox SET next_at = now() WHERE state = 'wait'`)); await jobs.drain(db); }
