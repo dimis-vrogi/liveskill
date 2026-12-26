@@ -1,0 +1,80 @@
+# LiveSkill
+
+The website for employees and companies: employees send proof from their work, a colleague who already has the level confirms it, and the company sees who can do what, where the gaps are and which certificates expire. Greek and English, on phones and computers.
+
+## Try it on your own computer
+
+You need [Node.js](https://nodejs.org) 20 or newer. In a terminal, inside this folder:
+
+```
+npm install
+npm start
+```
+
+Open http://localhost:3000. Everything you enter is saved in the `data` folder. To start over, stop the website and delete that folder.
+
+Emails are not sent yet, so invitations are links that you copy.
+
+## Put it online
+
+`render.yaml` uses Render's free plan, which is for trying LiveSkill and not for a real company. From Render's documentation on 26 December 2026:
+
+- The website sleeps after 15 minutes without visits. The next visit takes about a minute, and no reminders go out while it sleeps.
+- The database stops 30 days after it was made. Render deletes it, with everything in it, 14 days later unless it is upgraded.
+- There are no copies of the data.
+
+For real use, change the two `plan` lines in `render.yaml` to `0.5c-512mb` (website, $7 a month) and `0.1c-256mb` (database, $6 a month plus $0.30 per GB).
+
+1. **GitHub.** Create a repository called `liveskill` and put these files in it. Passwords and keys never go in it, only in Render.
+2. **Render.** At https://render.com choose New, then Blueprint, and pick the repository. It reads `render.yaml` and creates the website and the database in Frankfurt. It asks for your email (`OPERATOR_EMAILS`) and makes a random code that a company needs to sign up (`SIGNUP_CODE`), which you read or change under Environment.
+3. **First visit.** Open the address that Render shows, create your own company with the code, and look at `/app/admin`, which only you see.
+4. **Domain.** In Render, under the website's Settings, add your domain. Then set `APP_URL` to it, for example `https://liveskill.gr`. Do this before you connect Slack or Teams, because they keep the address.
+5. **Email.** At https://resend.com add the same domain, wait until it is confirmed, and make a key. In Render, under Environment, fill in `RESEND_API_KEY` and `MAIL_FROM`.
+6. **Your details.** Fill in `LEGAL_NAME`, `LEGAL_ADDRESS` and `LEGAL_EMAIL`. They appear on the privacy page, the terms and the data agreement.
+7. **Lawyer.** Those three pages describe what the website really does, but they are drafts. After a lawyer has read them, change the text in `src/legal.js` if needed and set `LEGAL_CHECKED=1`. Until then they say "Draft" at the top. Do this before a real company puts staff in.
+
+Another host works too, as long as it runs Node.js and gives a Postgres database. With Supabase as the database, use the "Session pooler" address (port 5432).
+
+Every setting is explained in `.env.example`.
+
+## Optional extras
+
+| What | How |
+|---|---|
+| AI answers of the coach | Set `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` together with `AI_MODEL`. Without a key the ready questions still work. |
+| Slack | Create the app from `docs/slack-app.yaml`, then fill in `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. To let other companies install it, switch on Public Distribution in Slack. Each company then connects from its Settings. |
+| Microsoft Teams | Nothing to set here. Microsoft asks each company for its own bot, and the steps are in the website under Settings. One shared bot becomes possible once the app is in the Teams store. |
+| GitHub and Jira | Nothing to set. An employee pastes the address of a pull request or a ticket. |
+| Phone notifications | Nothing to set. Each person turns them on under Account. On iPhone the website has to be added to the home screen first. |
+
+## Who sees what
+
+These rules live in the database itself (`src/migrations/001-start.sql`), not only in the code of the website, and the tests try to break them.
+
+- A company never reads another company's data.
+- A manager sees confirmed skills, all goals and certificates. Never the coach, the streaks, or a proof that was not confirmed.
+- A waiting proof is seen by its sender and by the colleague who can confirm it.
+- Nobody confirms their own proof, and nobody confirms a level they do not have.
+
+## Copies of the data
+
+A free database has no copies. Render keeps the last 3 days of a paid database, or 7 days on its Pro workspace, so that it can go back to any moment in them. For a copy of your own, use the database's Recovery page. Each company can download everything it sees from its Settings, and each employee from their Account.
+
+## Tests
+
+`npm test` starts the real website with an empty database and stand-ins for Resend, Slack, Microsoft, GitHub and the AI service. To run the same tests on a real Postgres, set `TEST_DATABASE_URL`. Use an empty database for that, because the tests delete what LiveSkill stored in it.
+
+## Where things are
+
+| Folder or file | What it holds |
+|---|---|
+| `server.js` | Starts everything |
+| `src/` | The server: accounts, company, proofs, coach, messages, Slack, Teams, public and legal pages |
+| `src/migrations/` | The database. For a change later, add a file `002-….sql`; it runs once at the next start |
+| `public/js/` | The pages: `me.js` for employees, `co.js` for companies, `forms.js` for the dialogs, `gate.js` for signing in |
+| `public/js/content.js` | The ready skill lists, tasks and courses |
+| `test/` | The tests |
+
+## Not included
+
+Payments. There is no price on the website, and a charge is agreed in writing with each company.

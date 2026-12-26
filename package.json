@@ -1,0 +1,19 @@
+{
+  "name": "liveskill",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LiveSkill: a live skills record for companies. Employees send proof, a qualified colleague confirms it.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=1 test/1-rules.test.js test/2-accounts.test.js test/3-messages.test.js test/4-setup.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "pg": "^8.16.0"
+  },
+  "optionalDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  }
+}

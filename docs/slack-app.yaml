@@ -1,0 +1,31 @@
+# The Slack app of LiveSkill.
+# https://api.slack.com/apps > Create New App > From a manifest. Paste this and change liveskill.gr to your address in both places.
+display_information:
+  name: LiveSkill
+  description: Send one of your own messages as proof of a skill
+  background_color: "#0b0628"
+features:
+  bot_user:
+    display_name: LiveSkill
+    always_online: true
+  shortcuts:
+    - name: Send to LiveSkill
+      type: message
+      callback_id: send_to_liveskill
+      description: Add this message to your skills record
+oauth_config:
+  redirect_urls:
+    - https://liveskill.gr/slack/callback
+  scopes:
+    bot:
+      - commands
+      - chat:write
+      - users:read
+      - users:read.email
+settings:
+  interactivity:
+    is_enabled: true
+    request_url: https://liveskill.gr/slack/interact
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

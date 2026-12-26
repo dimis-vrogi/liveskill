@@ -1,0 +1,200 @@
+/* The company: its skill list, its people, its settings, its history. Only managers reach these, except where noted. */
+import { cfg } from './config.js';
+import { on, Oops, json, sendJson, send, limit, text, whole, id, signIn, noRight, notFound, site } from './http.js';
+import { TYPES, SHARED } from '../public/js/content.js';
+import { login, newToken, matches } from './auth.js';
+import { writeMail } from './mail.js';
+
+/* ---------- who may do what ---------- */
+export const who = c => ({ user: c.me.user, member: c.me.member, company: c.me.company, manager: c.me.manager });
+export function member(c) { if (!c.me) throw signIn(); if (!c.me.member) throw noRight(); return c.me; }
+export function active(c) { const me = member(c); if (me.gone) throw new Oops(403, 'Δεν ανήκεις πια σε αυτή την εταιρεία. Το αρχείο σου μένει δικό σου.', 'You are no longer in this company. Your record stays yours.', 'gone'); return me; }
+export function manager(c) { const me = active(c); if (!me.manager) throw noRight(); return me; }
+export const note = (q, me, el, en) => q(`INSERT INTO history (company_id, actor, text_el, text_en) VALUES ($1, $2, $3, $4)`, [me.company, me.member_name, el, en]);
+
+/* ---------- a new company ---------- */
+export async function addReadySkills(q, company, type) {
+  const have = new Set((await q(`SELECT key FROM skills WHERE company_id = $1 AND key IS NOT NULL AND archived_at IS NULL`, [company])).map(r => r.key));
+  const ready = [...TYPES[type].skills.map(s => ({ ...s, tech: true })), ...SHARED.map(s => ({ ...s, tech: false }))];
+  let pos = await q.val(`SELECT coalesce(max(pos), 0) FROM skills WHERE company_id = $1`, [company]);
+  for (const s of ready) if (!have.has(s.id)) await q(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, safe_el, safe_en, tech, pos) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [company, s.id, s.name[0], s.name[1], s.good[0], s.good[1], s.safe?.[0] || '', s.safe?.[1] || '', s.tech, ++pos]);
+}
+export async function createCompany(q, { name, type, user, person, title, sandbox = false }) {
+  const company = await q.val(`INSERT INTO companies (name, type, sandbox) VALUES ($1, $2, $3) RETURNING id`, [name, type, sandbox]);
+  await addReadySkills(q, company, type);
+  if (sandbox) return { company };
+  const m = await q.val(`INSERT INTO members (company_id, user_id, name, title, email, manager, owner, joined_at) VALUES ($1, $2, $3, $4, (SELECT email FROM users WHERE id = $2), true, true, now()) RETURNING id`, [company, user, person, title]);
+  await q(`INSERT INTO history (company_id, actor, text_el, text_en) VALUES ($1, $2, 'Δημιουργία εταιρείας', 'Company created')`, [company, person]);
+  return { company, member: m };
+}
+
+export function routes(db) {
+  /* ---------- skill list ---------- */
+  on('POST /api/skills', async c => {
+    const me = manager(c), b = await json(c.req), name = text(b.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.');
+    const s = await db.tx(who(c), async q => {
+      if (await q.val(`SELECT count(*) FROM skills WHERE archived_at IS NULL`) >= 60) throw new Oops(400, 'Μια λίστα χωρά έως 60 δεξιότητες.', 'A list holds up to 60 skills.', 'many');
+      if (await q.one(`SELECT 1 FROM skills WHERE archived_at IS NULL AND lower(name_el) = lower($1)`, [name])) throw new Oops(409, 'Αυτή η δεξιότητα υπάρχει ήδη.', 'This skill is already on the list.', 'twice');
+      const good = text(b.good, 160), r = await q.val(`INSERT INTO skills (company_id, name_el, name_en, good_el, good_en, need, tech, pos) VALUES ($1, $2, $2, $3, $3, $4, true, (SELECT coalesce(max(pos), 0) + 1 FROM skills)) RETURNING id`, [me.company, name, good, whole(b.need ?? 2, 1, 20)]);
+      await note(q, me, `Νέα δεξιότητα: ${name}`, `New skill: ${name}`); return r;
+    });
+    sendJson(c.req, c.res, { id: s });
+  });
+  on('POST /api/skills/:id', async c => {
+    const me = manager(c), b = await json(c.req), sid = id(c.p.id);
+    await db.tx(who(c), async q => {
+      const s = await q.one(`SELECT * FROM skills WHERE id = $1 AND archived_at IS NULL`, [sid]); if (!s) throw notFound();
+      if (b.name !== undefined) { const n = text(b.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.'); if (n !== s.name_el && n !== s.name_en) { await q(`UPDATE skills SET name_el = $2, name_en = $2 WHERE id = $1`, [sid, n]); await note(q, me, `Η δεξιότητα «${s.name_el}» έγινε «${n}»`, `The skill “${s.name_en}” became “${n}”`); } }
+      if (b.need !== undefined) await q(`UPDATE skills SET need = $2 WHERE id = $1`, [sid, whole(b.need, 1, 20)]);
+      if (b.good !== undefined) { const g = text(b.good, 160); if (g !== s.good_el && g !== s.good_en) await q(`UPDATE skills SET good_el = $2, good_en = $2 WHERE id = $1`, [sid, g]); }
+    });
+    sendJson(c.req, c.res);
+  });
+  on('POST /api/skills/:id/remove', async c => {
+    const me = manager(c), sid = id(c.p.id);
+    await db.tx(who(c), async q => { const s = await q.one(`UPDATE skills SET archived_at = now() WHERE id = $1 AND archived_at IS NULL RETURNING name_el, name_en`, [sid]); if (!s) throw notFound(); await note(q, me, `Αφαιρέθηκε η δεξιότητα «${s.name_el}»`, `Skill removed: “${s.name_en}”`); });
+    sendJson(c.req, c.res);
+  });
+  on('POST /api/skills/:id/restore', async c => {
+    manager(c); await db.tx(who(c), async q => { if (!await q.count(`UPDATE skills SET archived_at = NULL WHERE id = $1`, [id(c.p.id)])) throw notFound(); }); sendJson(c.req, c.res);
+  });
+
+  /* ---------- people ---------- */
+  on('POST /api/people', async c => {                   /* one person or a pasted list */
+    const me = manager(c), b = await json(c.req), rows = Array.isArray(b.people) ? b.people : [b];
+    if (!rows.length || rows.length > 150) throw new Oops(400, 'Προσθέστε από 1 έως 150 άτομα τη φορά.', 'Add between 1 and 150 people at a time.', 'many');
+    const clean = rows.map(r => ({ name: text(r.name, 80, 2, 'Κάθε άτομο χρειάζεται όνομα.', 'Every person needs a name.'), title: text(r.title, 60), email: r.email ? login(r.email) : null }));
+    const ids = await db.tx(who(c), async q => {
+      const n = await q.val(`SELECT count(*) FROM members WHERE left_at IS NULL`); if (n + clean.length > 300) throw new Oops(400, 'Μια εταιρεία χωρά έως 300 άτομα.', 'A company holds up to 300 people.', 'many');
+      const have = new Set((await q(`SELECT lower(email) AS e FROM members WHERE left_at IS NULL AND email IS NOT NULL`)).map(r => r.e)), out = [];
+      for (const p of clean) {
+        if (p.email && have.has(p.email)) throw new Oops(409, `Το ${p.email} υπάρχει ήδη στην ομάδα.`, `${p.email} is already in the team.`, 'twice');
+        if (p.email) have.add(p.email);
+        const m = await q.val(`INSERT INTO members (company_id, name, title, email) VALUES ($1, $2, $3, $4) RETURNING id`, [me.company, p.name, p.title, p.email]); out.push(m);
+      }
+      await note(q, me, clean.length === 1 ? `Νέο άτομο: ${clean[0].name}` : `Προστέθηκαν ${clean.length} άτομα`, clean.length === 1 ? `New person: ${clean[0].name}` : `${clean.length} people added`);
+      return out;
+    });
+    sendJson(c.req, c.res, { ids });
+  });
+  on('POST /api/people/:id', async c => {
+    const me = manager(c), b = await json(c.req), pid = id(c.p.id);
+    await db.tx(who(c), async q => {
+      const p = await q.one(`SELECT * FROM members WHERE id = $1`, [pid]); if (!p) throw notFound();
+      const name = b.name === undefined ? p.name : text(b.name, 80, 2, 'Γράψτε το όνομα.', 'Enter the name.'), title = b.title === undefined ? p.title : text(b.title, 60);
+      const email = b.email === undefined || p.user_id ? p.email : (b.email ? login(b.email) : null);
+      let boss = p.manager;
+      if (b.manager !== undefined && !!b.manager !== p.manager) {
+        if (p.owner) throw new Oops(400, 'Ο υπεύθυνος του λογαριασμού είναι πάντα διαχειριστής.', 'The account owner is always a manager.', 'owner');
+        boss = !!b.manager; await note(q, me, boss ? `${p.name}: μπορεί πλέον να βλέπει τη σελίδα της εταιρείας` : `${p.name}: δεν βλέπει πια τη σελίδα της εταιρείας`, boss ? `${p.name} can now see the company page` : `${p.name} can no longer see the company page`);
+      }
+      await q(`UPDATE members SET name = $2, title = $3, email = $4, manager = $5 WHERE id = $1`, [pid, name, title, email, boss]);
+    });
+    sendJson(c.req, c.res);
+  });
+  /* Starting levels: the company's own estimate before there is any proof. null means "not part of the job". */
+  on('POST /api/people/:id/levels', async c => {
+    const me = manager(c), b = await json(c.req), pid = id(c.p.id), set = Object.entries(b.levels || {}).slice(0, 80);
+    await db.tx(who(c), async q => {
+      const p = await q.one(`SELECT name FROM members WHERE id = $1 AND left_at IS NULL`, [pid]); if (!p) throw notFound();
+      const said = [[], []];
+      for (const [sid, v] of set) {
+        const s = await q.one(`SELECT id, name_el, name_en FROM skills WHERE id = $1 AND archived_at IS NULL`, [id(sid)]); if (!s) throw notFound();
+        const n = v === null ? null : whole(v, 0, 3), old = (await q.one(`SELECT start FROM levels WHERE member_id = $1 AND skill_id = $2`, [pid, s.id]))?.start ?? null;
+        if (n === old) continue;
+        await q(`INSERT INTO levels (company_id, member_id, skill_id, start) VALUES ($1, $2, $3, $4) ON CONFLICT (member_id, skill_id) DO UPDATE SET start = excluded.start`, [me.company, pid, s.id, n]);
+        said[0].push(`${s.name_el} ${old ?? '–'} → ${n ?? '–'}`); said[1].push(`${s.name_en} ${old ?? '–'} → ${n ?? '–'}`);
+      }
+      if (said[0].length) await note(q, me, `Αρχικά επίπεδα, ${p.name}: ${said[0].join(', ')}`.slice(0, 600), `Starting levels, ${p.name}: ${said[1].join(', ')}`.slice(0, 600));
+    });
+    sendJson(c.req, c.res);
+  });
+  /* An invitation link. By email if there is an address and email is on, otherwise a link to send by Viber, WhatsApp or on paper. */
+  on('POST /api/people/:id/invite', async c => {
+    const me = manager(c), b = await json(c.req), pid = id(c.p.id); limit(`invite ${me.company}`, 300, 1440);
+    if (me.sandbox) throw new Oops(400, 'Στη δοκιμή δεν στέλνονται προσκλήσεις.', 'The trial team does not send invitations.', 'sandbox');
+    const out = await db.system(async q => {
+      const p = await q.one(`SELECT m.*, u.email AS user_email FROM members m LEFT JOIN users u ON u.id = m.user_id WHERE m.id = $1 AND m.company_id = $2 AND m.left_at IS NULL`, [pid, me.company]); if (!p) throw notFound();
+      if (p.user_id && p.user_email) throw new Oops(400, 'Έχει ήδη μπει. Αν ξέχασε τον κωδικό, τον αλλάζει από τη σελίδα σύνδεσης.', 'This person already joined. A forgotten password is changed from the sign-in page.', 'joined');
+      if (b.mail) {
+        if (!cfg.mailOn) throw new Oops(503, 'Τα email δεν έχουν ρυθμιστεί. Αντιγράψτε τον σύνδεσμο.', 'Email is not set up. Copy the link instead.', 'mail');
+        if (!me.verified) throw new Oops(403, 'Επιβεβαιώστε πρώτα το δικό σας email. Μέχρι τότε αντιγράψτε τον σύνδεσμο.', 'Confirm your own email first. Until then, copy the link.', 'verify');
+        if (!p.email?.includes('@')) throw new Oops(400, 'Δεν υπάρχει email γι’ αυτό το άτομο.', 'There is no email for this person.', 'login');
+      }
+      const t = await newToken(q, 'invite', 24 * 14, { member: pid, data: { mailed: !!b.mail, again: !!p.user_id } }), url = `${site(c.req)}/join/${t}`;
+      await q(`UPDATE members SET invited_at = now() WHERE id = $1`, [pid]);
+      if (p.user_id) await q(`INSERT INTO history (company_id, actor, text_el, text_en) VALUES ($1, $2, $3, $4)`, [me.company, me.member_name, `Νέος σύνδεσμος εισόδου για: ${p.name}`, `New sign-in link for: ${p.name}`]);
+      if (b.mail) await writeMail(q, { to: p.email, lang: me.lang, name: p.name, kind: 'invite', url, company: me.company_name, by: me.member_name });
+      return b.mail ? { sent: p.email } : { url };
+    });
+    sendJson(c.req, c.res, out);
+  });
+  on('POST /api/people/:id/leave', async c => {         /* left the company: keeps the record, loses the company's pages */
+    const me = manager(c), pid = id(c.p.id);
+    await db.tx(who(c), async q => {
+      const p = await q.one(`SELECT name, owner FROM members WHERE id = $1 AND left_at IS NULL`, [pid]); if (!p) throw notFound();
+      if (p.owner) throw new Oops(400, 'Ο υπεύθυνος του λογαριασμού δεν μπορεί να αφαιρεθεί.', 'The account owner cannot be removed.', 'owner');
+      await q(`UPDATE members SET left_at = now(), manager = false WHERE id = $1`, [pid]); await note(q, me, `${p.name}: έφυγε από την εταιρεία`, `${p.name} left the company`);
+      await q.sys(async s => {
+        await s(`DELETE FROM tokens WHERE member_id = $1`, [pid]); await s(`DELETE FROM ext_users WHERE member_id = $1`, [pid]);
+        await s(`UPDATE proofs SET ask_id = NULL WHERE ask_id = $1 AND state = 'wait'`, [pid]); await s(`DELETE FROM proofs WHERE member_id = $1 AND state = 'wait'`, [pid]);
+        await s(`UPDATE goals SET dropped_at = now() WHERE member_id = $1 AND reached_at IS NULL AND dropped_at IS NULL`, [pid]);
+      });
+    });
+    sendJson(c.req, c.res);
+  });
+  on('POST /api/people/:id/back', async c => {
+    const me = manager(c), pid = id(c.p.id);
+    await db.tx(who(c), async q => { const p = await q.one(`UPDATE members SET left_at = NULL WHERE id = $1 AND left_at IS NOT NULL RETURNING name`, [pid]); if (!p) throw notFound(); await note(q, me, `${p.name}: επέστρεψε στην εταιρεία`, `${p.name} came back to the company`); });
+    sendJson(c.req, c.res);
+  });
+  on('POST /api/people/:id/delete', async c => {        /* remove a person who never joined, e.g. added by mistake */
+    const me = manager(c), pid = id(c.p.id);
+    await db.tx(who(c), async q => {
+      const p = await q.one(`SELECT name, user_id, owner FROM members WHERE id = $1`, [pid]); if (!p) throw notFound();
+      if (p.user_id || p.owner || await q.one(`SELECT 1 FROM proofs WHERE member_id = $1`, [pid])) throw new Oops(400, 'Έχει ήδη μπει στην εταιρεία. Επιλέξτε «Έφυγε», ώστε να μείνει το αρχείο.', 'This person already joined. Choose “Left the company” so the record stays.', 'joined');
+      await q.sys(s => s(`DELETE FROM members WHERE id = $1`, [pid])); await note(q, me, `Διαγράφηκε από τη λίστα: ${p.name}`, `Removed from the list: ${p.name}`);
+    });
+    sendJson(c.req, c.res);
+  });
+
+  /* ---------- settings ---------- */
+  on('POST /api/company', async c => {
+    const me = manager(c), b = await json(c.req);
+    await db.tx(who(c), async q => {
+      if (b.name !== undefined) await q(`UPDATE companies SET name = $2 WHERE id = $1`, [me.company, text(b.name, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.')]);
+      if (b.badge_name !== undefined) await q(`UPDATE companies SET badge_name = $2 WHERE id = $1`, [me.company, !!b.badge_name]);
+      if (b.ai !== undefined) { await q(`UPDATE companies SET ai = $2 WHERE id = $1`, [me.company, !!b.ai]); await note(q, me, b.ai ? 'Επιτράπηκαν οι απαντήσεις AI του προπονητή' : 'Απενεργοποιήθηκαν οι απαντήσεις AI του προπονητή', b.ai ? 'The coach’s AI answers were allowed' : 'The coach’s AI answers were turned off'); }
+      if (['con', 'soft'].includes(b.type) && b.type !== me.type) {
+        await q(`UPDATE companies SET type = $2 WHERE id = $1`, [me.company, b.type]);
+        /* the old type's ready skills go, unless someone already has a level, a proof or a goal in them */
+        await q(`UPDATE skills s SET archived_at = now() WHERE tech AND key IS NOT NULL AND archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM levels WHERE skill_id = s.id AND level > 0) AND NOT EXISTS (SELECT 1 FROM proofs WHERE skill_id = s.id) AND NOT EXISTS (SELECT 1 FROM goals WHERE skill_id = s.id AND dropped_at IS NULL)`);
+        await addReadySkills(q, me.company, b.type); await note(q, me, `Τύπος εταιρείας: ${TYPES[b.type].name[0]}`, `Company type: ${TYPES[b.type].name[1]}`);
+      }
+    });
+    sendJson(c.req, c.res);
+  });
+  on('GET /api/history', async c => { manager(c); sendJson(c.req, c.res, await db.tx(who(c), q => q(`SELECT actor, text_el, text_en, at FROM history ORDER BY id DESC LIMIT 300`))); });
+
+  on('GET /api/company/export', async c => {            /* everything the company may see, in one file */
+    const me = manager(c); limit(`export ${me.company}`, 10, 60);
+    const data = await db.tx(who(c), async q => ({
+      company: await q.one(`SELECT name, type, created_at FROM companies`), exported_at: new Date().toISOString(),
+      people: await q(`SELECT id, name, title, email, manager, joined_at, left_at FROM members ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, need, tech, archived_at FROM skills ORDER BY pos`),
+      levels: await q(`SELECT member_id, skill_id, start, proof, level FROM levels`),
+      confirmed_proofs: await q(`SELECT id, member_id, skill_id, kind, level, note, ref, link, sent_at, state, by_name, by_title, answered_at, feedback, void_name, void_at, void_reason FROM proofs WHERE state IN ('ok', 'void') ORDER BY sent_at`),
+      goals: await q(`SELECT member_id, skill_id, level, due, how, created_at, reached_at, dropped_at FROM goals`), team_goals: await q(`SELECT skill_id, people, level, due, reached_at, dropped_at FROM team_goals`),
+      certificates: await q(`SELECT member_id, name, issued, expires, kept, removed_at FROM certs`), history: await q(`SELECT actor, text_el, text_en, at FROM history ORDER BY id`),
+    }));
+    await db.tx(who(c), q => note(q, me, 'Εξαγωγή όλων των στοιχείων', 'All data exported'));
+    send(c.req, c.res, 200, JSON.stringify(data, null, 1), { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="liveskill-company.json"' });
+  });
+  on('POST /api/company/delete', async c => {
+    const me = manager(c), b = await json(c.req); if (!me.owner) throw noRight(); limit(`delete ${me.user}`, 5, 60);
+    const u = await db.system(q => q.one(`SELECT password FROM users WHERE id = $1`, [me.user]));
+    if (!await matches(b.password || '', u.password)) throw new Oops(400, 'Ο κωδικός δεν είναι σωστός.', 'The password is not right.', 'wrong');
+    if (String(b.name || '').trim() !== me.company_name) throw new Oops(400, 'Γράψτε το όνομα της εταιρείας ακριβώς όπως φαίνεται.', 'Type the company’s name exactly as shown.', 'name');
+    await db.system(q => q(`DELETE FROM companies WHERE id = $1`, [me.company])); sendJson(c.req, c.res);
+  });
+}

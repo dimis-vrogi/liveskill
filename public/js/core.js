@@ -1,0 +1,86 @@
+/* The small tools that every page uses: language, dates, talking to the server, and quick answers about the open company. */
+import { LEVELS, TYPES } from './content.js';
+import { esc, icon } from './art.js';
+import { first, call, dot } from './words.js';
+export { esc, icon, first, call, dot };
+
+export const $ = (q, e = document) => e.querySelector(q);
+export const $$ = (q, e = document) => [...e.querySelectorAll(q)];
+
+/* What the page knows. D is the server's last answer; the rest is about the open page. */
+export const S = { D: null, lang: remember('lang') || (document.documentElement.lang === 'en' ? 'en' : 'el'), view: '', per: 30, turn: 0, audit: null, about: null, thread: [], fill: false, open: null };
+export function remember(k, v) { try { if (v === undefined) return localStorage.getItem('liveskill-' + k); localStorage.setItem('liveskill-' + k, v); } catch { /* private window: fine without */ } return null; }
+
+/* ---------- language ---------- */
+export const t = (el, en) => S.lang === 'el' ? el : en;
+export const L = x => Array.isArray(x) ? x[S.lang === 'el' ? 0 : 1] : (x ?? '');
+export const H = x => esc(L(x));
+export const quote = x => t(`«${H(x)}»`, `“${H(x)}”`);
+export const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+
+/* ---------- dates ---------- */
+export const day0 = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+export const plus = n => { const d = day0(); d.setDate(d.getDate() + n); return d; };
+export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const at = v => { if (v instanceof Date) return v; if (/^\d{4}-\d\d-\d\d$/.test(v)) { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d); } const d = new Date(v); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+export const gap = v => Math.round((at(v) - day0()) / 864e5);
+export const date = (v, year) => { const d = at(v); return d.toLocaleDateString(S.lang === 'el' ? 'el-GR' : 'en-GB', { day: 'numeric', month: 'short', ...(year || d.getFullYear() !== day0().getFullYear() ? { year: 'numeric' } : {}) }); };
+export const ago = v => { const n = -gap(v); return n <= 0 ? t('σήμερα', 'today') : n === 1 ? t('χθες', 'yesterday') : t(`πριν από ${n} ημέρες`, `${n} days ago`); };
+
+/* ---------- the server ---------- */
+export class Fail extends Error { constructor(status, text, code) { super(L(text)); this.status = status; this.code = code; } }
+const LOST = ['Δεν υπάρχει σύνδεση. Ό,τι έγραψες είναι ακόμη εδώ, δοκίμασε ξανά.', 'No connection. What you wrote is still here, try again.'];
+export async function api(path, data, raw) {
+  let r; try { r = await fetch('/api/' + path, data === undefined ? { headers: { Accept: 'application/json' } } : { method: 'POST', headers: raw || { 'Content-Type': 'application/json' }, body: raw ? data : JSON.stringify(data) }); } catch { throw new Fail(0, LOST, 'lost'); }
+  const x = await r.json().catch(() => null);
+  if (!r.ok) throw new Fail(r.status, x?.text || (r.status >= 500 ? ['Κάτι πήγε στραβά σε εμάς. Δοκίμασε ξανά σε λίγο.', 'Something went wrong on our side. Try again shortly.'] : LOST), x?.code);
+  return x;
+}
+
+/* ---------- questions about the open company ---------- */
+export const D = () => S.D;
+export const me = () => S.D.me;
+export const mine = () => S.D.me.member;
+export const type = () => TYPES[S.D.co.type];
+export const skills = () => S.D.skills.filter(s => !s.off);
+export const skill = id => S.D.skills.find(s => s.id === id) || { id, name: ['Παλιά δεξιότητα', 'Old skill'], good: ['', ''], need: 1, off: true };
+export const team = () => S.D.people.filter(p => !p.gone);
+export const person = id => S.D.people.find(p => p.id === id) || { id, name: '–', title: '' };
+export const lvl = (p, s) => S.D.lev[p]?.[s] ?? null;
+export const able = s => Object.entries(S.D.can[s] || {}).filter(([, n]) => n >= 2).map(([id]) => person(id));
+export const masters = (s, n, not) => Object.entries(S.D.can[s] || {}).filter(([id, k]) => id !== not && k >= n).sort((a, b) => b[1] - a[1]).map(([id]) => person(id));
+export const risks = () => skills().filter(s => s.tech && able(s.id).length < s.need);
+export const own = n => S.lang === 'el' && LEVELS[n][2] ? LEVELS[n][2] : L(LEVELS[n]);          /* on the employee's own pages: Το διδάσκεις */
+export const goalState = g => g.reached ? 'done' : gap(g.due) < 0 ? 'late' : 'on';
+export const goalsOf = p => S.D.goals.filter(g => g.who === p && !skill(g.s).off);
+export const openGoals = p => goalsOf(p).filter(g => !g.reached);
+export const mainGoal = p => openGoals(p).sort((a, b) => at(a.due) - at(b.due))[0];
+export const proofsOf = p => S.D.proofs.filter(x => x.who === p && !skill(x.s).off);
+export const forMe = () => S.D.me.gone ? [] : S.D.proofs.filter(p => p.state === 'wait' && p.who !== mine() && (p.ask === mine() || !p.ask));
+export const left = c => c.expires ? gap(c.expires) : Infinity;
+export const KINDS = { photo: ['Φωτογραφία', 'Photo'], file: ['Αρχείο', 'File'], link: ['Σύνδεσμος', 'Link'], chat: ['Μήνυμα', 'Message'], other: ['Άλλο', 'Other'] };
+export const kind = k => H((type().kinds.find(x => x.id === k) || {}).name || KINDS[k] || KINDS.other);
+export const what = p => kind(p.k) + (p.ref || p.note ? `: ${esc(p.ref || p.note)}` : '');
+
+/* ---------- drawn parts ---------- */
+export const lv = n => `<span class="lv v${n}">${n}</span>`;
+export const track = (n, goal) => `<span class="bar3" role="img" aria-label="${t('Επίπεδο', 'Level')} ${n ?? 0}">${[1, 2, 3].map(i => `<i class="${i <= n ? 'v' + n : goal && i <= goal ? 'to' : ''}"></i>`).join('')}</span>`;
+export const stairs = (n, goal, name = own) => `<ol class="stairs" aria-label="${t('Επίπεδο', 'Level')} ${n}${goal ? t(', στόχος ', ', goal ') + goal : ''}">${[1, 2, 3].map(i =>
+  `<li class="${i <= n ? 'on' : i === goal ? 'to' : ''}" style="--h:${[0, 42, 66, 86][i]}%;--c:${['', '#c9ecf5', '#8fdcee', '#4ccfe6'][i]}"><b>${i}</b><span>${esc(name(i))}</span></li>`).join('')}</ol>`;
+export const only = () => `<span class="tag">${icon('lock')}${t('Μόνο εσύ το βλέπεις', 'Only you see this')}</span>`;
+export const both = () => `<span class="tag">${icon('eye')}${t('Το βλέπει και η εταιρεία', 'Your company sees this too')}</span>`;
+export const face = p => `<span class="face" aria-hidden="true">${esc((p.name || '?')[0])}</span>`;
+export const chip = (c, x) => `<span class="chip ${c}">${x}</span>`;
+export const goalChip = g => ({ done: chip('', t('Επιτεύχθηκε', 'Reached')), late: chip('bad', t('Εκπρόθεσμος', 'Overdue')), on: chip('plain', t('Σε εξέλιξη', 'In progress')) })[goalState(g)];
+export const daysLeft = c => { const n = left(c); return n === Infinity ? chip('plain', t('Χωρίς λήξη', 'No expiry')) : n < 0 ? chip('bad', c.renew ? t('Πέρασε η προθεσμία', 'Deadline passed') : t('Έληξε', 'Expired')) : chip(n <= 7 ? 'bad' : n <= 60 ? 'wait' : 'plain', n === 0 ? t('σήμερα', 'today') : n > 730 ? t(`σε ${Math.floor(n / 365)} χρόνια`, `in ${Math.floor(n / 365)} years`) : t(`σε ${many(n, 'ημέρα', 'ημέρες')}`, `in ${many(n, 'day', 'days')}`)); };
+export const head = (h, p = '', extra = '') => `<div class="head"><div><h1>${h}</h1>${p ? `<p>${p}</p>` : ''}</div>${extra}</div>`;
+export const btn = (label, does, attrs = '', cls = '', ic = '') => `<button type="button" class="btn ${cls}" data-do="${does}" ${attrs}>${ic ? icon(ic) : ''}${label}</button>`;
+
+/* ---------- messages at the bottom ---------- */
+export function toast(msg, undo) {
+  const b = $('#toast'); toast.undo = undo; b.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button data-do="undo">${t('Αναίρεση', 'Undo')}</button>` : ''}`;
+  b.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => b.classList.remove('on'), 7000);
+}
+export function save(name, content, mime) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type: mime })); a.download = name.replace(/[\\/:*?"<>|]/g, ' '); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
