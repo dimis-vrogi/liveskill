@@ -20,13 +20,13 @@ Emails are not sent yet, so invitations are links that you copy.
 `render.yaml` uses Render's free plan, which is for trying LiveSkill and not for a real company. From Render's documentation on 26 December 2026:
 
 - The website sleeps after 15 minutes without visits. The next visit takes about a minute, and no reminders go out while it sleeps.
-- The database stops 30 days after it was made. Render deletes it, with everything in it, 14 days later unless it is upgraded.
-- There are no copies of the data.
+- The database is on Supabase's free plan: 500 MB with the photos in it, and it pauses after a week without use.
+- There are no automatic copies of the data.
 
-For real use, change the two `plan` lines in `render.yaml` to `0.5c-512mb` (website, $7 a month) and `0.1c-256mb` (database, $6 a month plus $0.30 per GB).
+For real use, change the `plan` line in `render.yaml` to `0.5c-512mb` ($7 a month) and use a paid database with copies, for example Supabase Pro (from $25 a month).
 
 1. **GitHub.** Create a repository called `liveskill` and put these files in it. Passwords and keys never go in it, only in Render.
-2. **Render.** At https://render.com choose New, then Blueprint, and pick the repository. It reads `render.yaml` and creates the website and the database in Frankfurt. It asks for your email (`OPERATOR_EMAILS`) and makes a random code that a company needs to sign up (`SIGNUP_CODE`), which you read or change under Environment.
+2. **Render.** At https://render.com choose New, then Blueprint, and pick the repository. First create a Supabase project in Frankfurt and copy its address from Connect, Session pooler, with the database password in it. Render reads `render.yaml` and creates the website in Frankfurt. It asks for that address (`DATABASE_URL`), your email (`OPERATOR_EMAILS`) and makes a random code that a company needs to sign up (`SIGNUP_CODE`), which you read or change under Environment.
 3. **First visit.** Open the address that Render shows, create your own company with the code, and look at `/app/admin`, which only you see.
 4. **Domain.** In Render, under the website's Settings, add your domain. Then set `APP_URL` to it, for example `https://liveskill.gr`. Do this before you connect Slack or Teams, because they keep the address.
 5. **Email.** At https://resend.com add the same domain, wait until it is confirmed, and make a key. In Render, under Environment, fill in `RESEND_API_KEY` and `MAIL_FROM`.
@@ -58,7 +58,7 @@ These rules live in the database itself (`src/migrations/001-start.sql`), not on
 
 ## Copies of the data
 
-A free database has no copies. Render keeps the last 3 days of a paid database, or 7 days on its Pro workspace, so that it can go back to any moment in them. For a copy of your own, use the database's Recovery page. Each company can download everything it sees from its Settings, and each employee from their Account.
+Supabase's free plan makes no automatic copies; its paid plan does. Each company can download everything it sees from its Settings, and each employee from their Account.
 
 ## Tests
 

@@ -17,7 +17,7 @@ async function connect(url, dataDir) {
     pg.types.setTypeParser(DATE, v => v);              // a date stays '2027-06-30'
     pg.types.setTypeParser(INT8, Number);
     const local = /@(localhost|127\.0\.0\.1|\[::1\])[:/]|host=\//.test(url) || !/\./.test(new URL(url).hostname);
-    const pool = new pg.Pool({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), max: 8, idleTimeoutMillis: 30000, connectionTimeoutMillis: 15000, ssl: local ? false : { rejectUnauthorized: false } });
+    const pool = new pg.Pool({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), max: 6, idleTimeoutMillis: 10000, connectionTimeoutMillis: 15000, ssl: local ? false : { rejectUnauthorized: false } });
     pool.on('error', e => console.log('database connection dropped:', e.message));
     return {
       name: 'postgres',

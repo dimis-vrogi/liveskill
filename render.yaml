@@ -1,4 +1,4 @@
-# Render reads this file and creates the website and its database, both in Frankfurt.
+# Render reads this file and creates the website in Frankfurt. The database is on Supabase, also in Frankfurt.
 # Dashboard: New > Blueprint > choose this repository.
 services:
   - type: web
@@ -13,22 +13,13 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: liveskill-db
-          property: connectionString
+      - key: DATABASE_URL      # Supabase: Connect > Session pooler, with the database password in it
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: HOSTING_NAME
-        value: Render (Frankfurt)
+        value: Render and Supabase (both in Frankfurt)
       - key: OPERATOR_EMAILS    # your email
         sync: false
       - key: SIGNUP_CODE        # needed to create a company. Render makes a random one; read or change it under Environment
         generateValue: true
-
-databases:
-  - name: liveskill-db
-    region: frankfurt
-    plan: free                  # Render deletes a free database: it stops 30 days after creation. To keep it: 0.1c-256mb ($6 a month)
-    postgresMajorVersion: "18"
-    ipAllowList: []             # only the website can reach it
