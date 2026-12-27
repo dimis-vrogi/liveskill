@@ -18,6 +18,7 @@ const services = L => [
   cfg.aiOn && [cfg.ai.claude ? 'Anthropic (Claude)' : 'OpenAI', ['Απαντά τις ερωτήσεις στον προπονητή, μόνο αν το επιτρέψει ο εργαζόμενος. Τα ονόματα της εταιρείας και των ανθρώπων της αφαιρούνται πρώτα', 'Answers questions to the coach, only if the employee allows it. The names of the company and its people are taken out first'][L]],
   cfg.slackOn && ['Slack', ['Μόνο αν το συνδέσει η εταιρεία', 'Only if the company connects it'][L]],
   ['Microsoft Teams', ['Μόνο αν το συνδέσει η εταιρεία', 'Only if the company connects it'][L]],
+  [['Το ημερολόγιό σας', 'Your calendar app'][L], ['Μόνο αν φτιάξετε σύνδεσμο ημερολογίου. Διαβάζει ονόματα, δεξιότητες και ημερομηνίες', 'Only if you create a calendar link. It reads names, skills and dates'][L]],
   ['Google, Apple, Mozilla, Microsoft', ['Ξυπνούν τη συσκευή σας όταν έχετε ειδοποίηση, μόνο αν τις ανοίξετε. Δεν μαθαίνουν τι λέει', 'Wake your device when there is a notification, only if you turn them on. They don’t learn what it says'][L]],
 ].filter(Boolean);
 

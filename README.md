@@ -86,4 +86,10 @@ Payments. There is no price on the website, and a charge is agreed in writing wi
 
 ## The app's pages
 
-`public/js/dash.js` draws the two dashboards (`/app/today` for the employee, `/app/home` for the company) and the calendar (`/app/calendar`, `/app/dates`). Each box has a name in `MY` or `CO_`; people choose which boxes they see with "Customise", and the choice stays in their browser. The company side must never show the coach, a streak or a proof that was not confirmed.
+`public/js/dash.js` draws the two dashboards (`/app/today` for the employee, `/app/home` for the company) and the calendar (`/app/calendar`, `/app/dates`). Each box has a name in `MY` or `CO_`; people move and hide boxes with "Customise", and the choice is saved with their account. The company side must never show the coach, a streak or a proof that was not confirmed.
+
+## Calendar links and recovery codes
+
+`src/calendar.js` gives each person a private address (`/cal/....ics`) that Google Calendar, Outlook or Apple Calendar reads: open goals, team goals and certificate dates. Managers can also have one for the whole company. Only a fingerprint of the address is stored, and it stops when the person leaves, stops being a manager, or makes a new one.
+
+A recovery code (Account page) lets someone back in at `/recover` without email. It works once.

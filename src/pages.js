@@ -100,9 +100,9 @@ export function routes(db) {
     const b = await db.system(q => q.one(`SELECT b.token, b.person, b.skill_el, b.skill_en, b.level, b.confirmed_on, c.sandbox, CASE WHEN c.badge_name THEN c.name END AS company FROM badges b JOIN companies c ON c.id = b.company_id WHERE b.token = $1 AND b.revoked_at IS NULL`, [c.p.token]));
     if (!b) return send(c.req, c.res, 404, missing(c)); send(c.req, c.res, 200, badge(lang(c), b, site(c.req)));
   });
-  on('GET /robots.txt', async c => send(c.req, c.res, 200, `User-agent: *\nDisallow: /app\nDisallow: /api\nDisallow: /b/\nDisallow: /join/\nSitemap: ${site(c.req)}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' }));
+  on('GET /robots.txt', async c => send(c.req, c.res, 200, `User-agent: *\nDisallow: /app\nDisallow: /api\nDisallow: /b/\nDisallow: /join/\nDisallow: /cal/\nSitemap: ${site(c.req)}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' }));
   on('GET /sitemap.xml', async c => send(c.req, c.res, 200, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['/', '/en', '/privacy', '/terms'].map(x => `<url><loc>${esc(site(c.req) + x)}</loc></url>`).join('')}</urlset>`, { 'Content-Type': 'application/xml' }));
   on('GET /favicon.ico', async c => sendFile(c.req, c.res, '/img/icon-32.png') || send(c.req, c.res, 404, ''));
 }
-export const isApp = p => /^\/(app(\/.*)?|login|signup|forgot|(reset|verify|join|link)\/[\w-]+)$/.test(p);
+export const isApp = p => /^\/(app(\/.*)?|login|signup|forgot|recover|(reset|verify|join|link)\/[\w-]+)$/.test(p);
 export { lang };

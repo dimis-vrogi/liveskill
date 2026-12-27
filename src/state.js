@@ -11,11 +11,12 @@ export function routes(db) {
     const mine = await db.system(async q => ({
       companies: await q(`SELECT m.id AS member, c.name, m.left_at IS NOT NULL AS gone FROM members m JOIN companies c ON c.id = m.company_id WHERE m.user_id = $1 AND NOT c.sandbox ORDER BY m.left_at IS NOT NULL, c.name`, [me.user]),
       phones: await q.val(`SELECT count(*) FROM phones WHERE user_id = $1`, [me.user]), chat: me.member && await q(`SELECT kind FROM ext_users WHERE member_id = $1`, [me.member]),
+      feeds: me.member ? (await q(`SELECT side FROM feeds WHERE user_id = $1 AND member_id = $2`, [me.user, me.member])).map(x => x.side) : [],
       apps: me.company ? await q(`SELECT kind, name, broken_at IS NOT NULL AS broken, data->>'own' AS own FROM integrations WHERE company_id = $1`, [me.company]) : [],
       asks: me.manager ? await q(`SELECT p.id, p.skill_id AS s, p.ask_id AS ask, p.sent_at AS at, p.nudged_at AS nudged FROM proofs p WHERE p.company_id = $1 AND p.state = 'wait' AND p.member_id <> $2 ORDER BY p.sent_at`, [me.company, me.member]) : [],
     }));
     const boss = !!me.email && me.verified && cfg.operators.includes(me.email), waiting = boss ? await db.system(q => q.val(`SELECT count(*) FROM companies WHERE active_at IS NULL AND NOT sandbox`)) : 0;
-    const base = { me: { user: me.user, member: me.member, login: me.login, email: me.email, account: me.name, name: me.member_name || me.name, title: me.title || '', lang: me.lang, manager: !!me.manager, owner: !!me.owner, gone: !!me.gone, verified: me.verified, google: !!me.google, hasPass: !!me.has_password, aiOk: me.ai_ok, prefs: me.prefs || {}, phones: mine.phones, chat: (mine.chat || []).map(x => x.kind), companies: mine.companies, operator: boss, waiting },
+    const base = { me: { user: me.user, member: me.member, login: me.login, email: me.email, account: me.name, name: me.member_name || me.name, title: me.title || '', lang: me.lang, manager: !!me.manager, owner: !!me.owner, gone: !!me.gone, verified: me.verified, google: !!me.google, hasPass: !!me.has_password, recovery: !!me.recovery, feeds: mine.feeds, aiOk: me.ai_ok, prefs: me.prefs || {}, phones: mine.phones, chat: (mine.chat || []).map(x => x.kind), companies: mine.companies, operator: boss, waiting },
       on: { mail: cfg.mailOn, ai: cfg.aiOn, slack: cfg.slackOn, teams: cfg.teamsOn, google: cfg.googleOn, url: site(c.req) } };
     if (!me.member) return sendJson(c.req, c.res, { ...base, co: null });
     const data = await db.tx(who(c), async q => {
@@ -45,6 +46,10 @@ export function routes(db) {
       if (b.name !== undefined && !me.sandbox) { const n = text(b.name, 80, 2, 'Γράψε το όνομά σου.', 'Enter your name.'); await q(`UPDATE users SET name = $2 WHERE id = $1`, [me.user, n]); if (me.member && !me.gone) await q(`UPDATE members SET name = $2 WHERE id = $1`, [me.member, n]); }
       if (b.aiOk !== undefined) await q(`UPDATE users SET ai_ok_at = CASE WHEN $2 THEN now() END WHERE id = $1`, [me.user, !!b.aiOk]);
       if (b.prefs && typeof b.prefs === 'object') { const p = {}; for (const k of ['mail', 'chat', 'weekly']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k]; await q(`UPDATE users SET prefs = prefs || $2 WHERE id = $1`, [me.user, JSON.stringify(p)]); }
+      if (b.boxes && typeof b.boxes === 'object') {      /* how this person arranged a dashboard */
+        const row = k => [...new Set([].concat(b.boxes[k] || []).filter(x => typeof x === 'string' && /^[a-z]{2,12}$/.test(x)))].slice(0, 20), side = b.boxes.side === 'co' ? 'co' : 'me';
+        await q(`UPDATE users SET prefs = prefs || $2 WHERE id = $1`, [me.user, JSON.stringify({ [`boxes_${side}`]: b.boxes.reset ? null : { main: row('main'), aside: row('aside'), off: row('off') } })]);
+      }
     });
     sendJson(c.req, c.res);
   });

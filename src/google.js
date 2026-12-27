@@ -48,7 +48,7 @@ export function routes(db) {
         if (old) {
           if (old.google_id || !sure) throw new Oops(409, 'Υπάρχει ήδη λογαριασμός με αυτό το email. Συνδεθείτε με τον κωδικό σας και συνδέστε το Google από τη σελίδα «Λογαριασμός».', 'There is already an account with this email. Sign in with your password and connect Google from the Account page.', 'exists');
           /* The address was never proven before, so someone else may have typed it. Google has proven it now: the old password and its open sessions stop working. */
-          if (!old.verified_at) { await q(`UPDATE users SET password = $2 WHERE id = $1`, [old.id, NOPASS]); await q(`DELETE FROM sessions WHERE user_id = $1`, [old.id]); }
+          if (!old.verified_at) { await q(`UPDATE users SET password = $2, recovery = NULL WHERE id = $1`, [old.id, NOPASS]); await q(`DELETE FROM feeds WHERE user_id = $1`, [old.id]); await q(`DELETE FROM sessions WHERE user_id = $1`, [old.id]); }
           await q(`UPDATE users SET google_id = $2, verified_at = coalesce(verified_at, now()) WHERE id = $1`, [old.id, who.sub]); user = old.id;
         } else user = await q.val(`INSERT INTO users (login, email, name, password, lang, verified_at, google_id) VALUES ($1, $1, $2, $3, $4, now(), $5) RETURNING id`, [mail, text(String(who.name || '').slice(0, 80), 80) || mail.split('@')[0], NOPASS, keep.lang, who.sub]);
       }

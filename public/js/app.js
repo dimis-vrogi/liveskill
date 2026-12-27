@@ -2,10 +2,10 @@
 import { S, D, $, $$, t, L, H, esc, icon, many, me, mine, skill, person, team, forMe, at, gap, api, toast, save, remember, dot } from './core.js';
 import { ME } from './me.js';
 import { CO, paper, file, csv, summary, periods, history, fillBar } from './co.js';
-import { DASH, bell, setHidden, choices } from './dash.js';
+import { DASH, bell } from './dash.js';
 import { GATE, ready } from './gate.js';
 import { answer, showThread, loadThread, askLive, say, canLive, about } from './coach.js';
-import { openDialog, closeDialog, radio, proofKind, proofLevel, goalHint, teamHint, shot, shrink } from './forms.js';
+import { openDialog, closeDialog, radio, proofKind, proofLevel, goalHint, teamHint, shot, shrink, found, pageList } from './forms.js';
 
 const PAGES = {
   today: { side: 'me', icon: 'home', name: ['Αρχική', 'Dashboard'] }, calendar: { side: 'me', icon: 'cal', name: ['Ημερολόγιο', 'Calendar'] }, skills: { side: 'me', icon: 'steps', name: ['Δεξιότητες', 'Skills'] }, goals: { side: 'me', icon: 'flag', name: ['Στόχοι', 'Goals'] },
@@ -17,6 +17,7 @@ const PAGES = {
   people: { side: 'co', icon: 'people', name: ['Άτομα', 'People'] }, settings: { side: 'co', icon: 'gear', name: ['Ρυθμίσεις', 'Settings'] },
   summary: { side: 'me', icon: 'line', name: ['Σύνοψη εξαμήνου', 'Six-month summary'], quiet: 1 }, admin: { side: 'me', icon: 'team', name: ['Χρήση', 'Use'], quiet: 1 },
 };
+pageList.get = () => S.D?.co ? Object.entries(PAGES).filter(([k, v]) => k !== 'admin' && (v.side === 'me' ? !me().gone || GONE.includes(k) : me().manager)).map(([k, v]) => ({ href: '/app/' + k, icon: v.icon, name: v.name, where: v.side === 'co' ? t('Εταιρεία', 'Company') : t('Η σελίδα μου', 'My page') })) : [];
 const GONE = ['skills', 'progress', 'coach', 'certs', 'summary', 'account'];
 
 /* ---------- where are we? ---------- */
@@ -41,6 +42,7 @@ function bar(side) {
   const at_gate = !!GATE[parts()[0]], inside = S.D && !(at_gate && D().co?.sandbox), boss = inside && !at_gate && D().co && me().manager;
   $('#bar').innerHTML = `<a class="brand" href="${inside ? '/app' : S.lang === 'en' ? '/en' : '/'}" ${inside ? '' : 'data-out'} aria-label="LiveSkill"><img src="/img/mark.svg" width="38" height="38" alt=""><b>LiveSkill</b></a>` +
     (boss ? `<div class="seg" role="group" aria-label="${t('Ποια σελίδα βλέπεις', 'Which page you are viewing')}"><button type="button" data-do="side" data-v="me" aria-pressed="${side === 'me'}">${t('Η σελίδα μου', 'My page')}</button><button type="button" data-do="side" data-v="co" aria-pressed="${side === 'co'}">${t('Εταιρεία', 'Company')}</button></div>` : '') +
+    (inside && D().co ? `<button type="button" class="ghost seek" data-do="dialog" data-v="find" aria-label="${t('Αναζήτηση', 'Search')}">${icon('find')}<span>${t('Αναζήτηση', 'Search')}</span></button>` : '') +
     `<button type="button" class="ghost far wide" data-do="lang" lang="${S.lang === 'el' ? 'en' : 'el'}">${S.lang === 'el' ? 'English' : 'Ελληνικά'}</button><button type="button" class="ghost" data-do="theme" aria-label="${theme() === 'dark' ? t('Φωτεινό θέμα', 'Light theme') : t('Σκούρο θέμα', 'Dark theme')}">${icon(theme() === 'dark' ? 'sun' : 'moon')}</button>` +
     (inside ? `${bellMenu(side)}<a class="ghost me" href="/app/account" aria-label="${t('Λογαριασμός', 'Account')}"><span class="face">${esc((me().name || '?')[0])}</span><span class="nm">${esc(me().name)}</span></a>` : `<button type="button" class="ghost small-lang" data-do="lang" lang="${S.lang === 'el' ? 'en' : 'el'}">${S.lang === 'el' ? 'EN' : 'ΕΛ'}</button>`);
 }
@@ -64,6 +66,7 @@ function draw(stay) {
   }
   const { view, side } = r, badge = { confirm: forMe().length }; S.view = view; S.side = side; if (!PAGES[view].quiet) S.last = { ...S.last, [side]: view };
   if (view !== 'team') S.fill = null; if (view !== 'audit') S.hist = null; if (view === 'skill-list' && !S.checked) { S.checked = true; remember('checked ' + D().co.since, '1'); }
+  if (view === 'audit') { const p = new URLSearchParams(location.search).get('person'); if (p) { S.audit = p; history_('/app/audit', true); } }
   if (view === 'summary') { const p = periods()[0], m = r.sum && me().manager ? r.sum : mine(); if (!S.sum || S.sum.member !== m) S.sum = { member: m, from: p.from, to: p.to }; }
   document.body.dataset.side = side; document.title = `${L(PAGES[view].name)}, LiveSkill`; bar(side);
   $('#nav').setAttribute('aria-label', t('Σελίδες', 'Pages'));
@@ -104,7 +107,7 @@ const cleanName = x => x.replace(/[\\/:*?"<>|.]/g, ' ').trim();
 const DO = {
   side: d => go('/app/' + (S.last?.[d.v] || (d.v === 'co' ? 'home' : 'today'))), close: closeDialog, dialog: d => openDialog(d.v, { ...d }),
   lang: async () => { S.lang = S.lang === 'el' ? 'en' : 'el'; remember('lang', S.lang); S.thread = []; S.past = undefined; if (S.D) { S.D.me.lang = S.lang; api('me', { lang: S.lang }).catch(() => {}); } keepForm(() => draw(true)); },
-  theme: () => { const x = theme() === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = x; remember('theme', x); bar(S.side); $('#bar [data-do=theme]')?.focus(); },
+  theme: (d, b) => { const top = !!b.closest('#bar'); const x = theme() === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = x; remember('theme', x); bar(S.side); if (top) $('#bar [data-do=theme]')?.focus(); },
   peek: (d, b) => { const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = on ? t('Απόκρυψη', 'Hide') : t('Εμφάνιση', 'Show'); },
   undo: () => { $('#toast').classList.remove('on'); toast.undo?.(); }, copy: d => copy(d.text), print: () => print(),
   logout: async () => { try { await api('logout', {}); } catch { /* the cookie goes anyway */ } location.href = S.lang === 'en' ? '/en' : '/'; },
@@ -113,7 +116,11 @@ const DO = {
   verifyagain: () => act('verify/again', {}, t('Στείλαμε νέο σύνδεσμο. Κοιτάξτε και στα ανεπιθύμητα.', 'We sent a new link. Check your spam folder too.')),
 
   /* employee */
-  when: d => { S.pastDates = !!d.v; draw(true); }, month: d => { S.month = +d.v ? (S.month || 0) + +d.v : 0; draw(true); }, allboxes: () => { setHidden(S.side === 'co', []); closeDialog(); draw(true); },
+  when: d => { S.pastDates = !!d.v; draw(true); }, month: d => { S.month = +d.v ? (S.month || 0) + +d.v : 0; draw(true); }, allboxes: () => act('me', { boxes: { side: S.side, reset: true } }),
+  boxup: (d, b) => shift(b, -1), boxdown: (d, b) => shift(b, 1),
+  feed: async (d, b) => { b.disabled = true; try { const { url } = await api('calendar', { side: d.side }); await reload(); openDialog('feed', { side: d.side, url }); } catch (e) { $('#de').textContent = e.message; b.disabled = false; } },
+  feedoff: d => act('calendar', { side: d.side, off: true }, t('Ο σύνδεσμος έκλεισε.', 'The link is off.')),
+  savecode: d => save('LiveSkill recovery code.txt', `LiveSkill\r\n${location.origin}/recover\r\n${me().login}\r\n\r\n${t('Κωδικός ανάκτησης', 'Recovery code')}: ${d.code}\r\n`, 'text/plain'),
   turn: () => { S.turn++; draw(true); }, per: d => { S.per = +d.v; draw(true); }, more: () => { S.more = true; draw(true); }, allrisks: () => { S.allrisks = true; draw(true); },
   unsend: d => act(`proofs/${d.id}/remove`, {}, t('Η απόδειξη διαγράφηκε.', 'The proof was deleted.')),
   dropgoal: d => { const g = D().goals.find(x => x.id === d.id); act(`goals/${d.id}/remove`, {}, null, { then: () => toast(t('Ο στόχος διαγράφηκε.', 'Goal deleted.'), gap(g.due) > 0 ? () => act('goals', { skill: g.s, level: g.n, due: g.due, how: g.how }, t('Ο στόχος επέστρεψε.', 'The goal is back.')) : null) }); },
@@ -199,7 +206,7 @@ document.addEventListener('change', async e => {
   if (x.dataset.edit) { const s = skill(x.dataset.id), need = x.dataset.edit === 'need', v = need ? Math.min(20, Math.max(1, Math.round(+x.value) || s.need)) : x.value.trim(); if (v && v !== (need ? s.need : L(s.name))) act(`skills/${s.id}`, { [x.dataset.edit]: v }, t('Η λίστα άλλαξε.', 'The list changed.')); else draw(true); }
 });
 const linkName = u => { try { const x = new URL(u.trim()), g = x.pathname.match(/\/(pull|issues)\/(\d+)/), j = x.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i) || x.search.match(/selectedIssue=([A-Z][A-Z0-9_]*-\d+)/i); return !/^https?:$/.test(x.protocol) ? '' : /(^|\.)github\.com$/.test(x.hostname) && g ? `GitHub, ${g[1] === 'pull' ? 'PR' : 'issue'} ${g[2]}` : j ? `Jira, ${j[1].toUpperCase()}` : x.hostname; } catch { return ''; } };
-document.addEventListener('input', e => { if (e.target.id === 'pu') { const n = linkName(e.target.value); $('#pw').textContent = n ? `${t('Αναγνωρίστηκε', 'Recognised')}: ${n}` : $('#pw').dataset.hint; } });
+document.addEventListener('input', e => { if (e.target.id === 'fq') found(e.target.value); if (e.target.id === 'pu') { const n = linkName(e.target.value); $('#pw').textContent = n ? `${t('Αναγνωρίστηκε', 'Recognised')}: ${n}` : $('#pw').dataset.hint; } });
 
 /* ---------- forms ---------- */
 const val = id => $('#' + id)?.value.trim() ?? '';
@@ -213,12 +220,30 @@ export function parsePeople(text) {
 /* the gates: sign in, sign up and the rest leave this page when they are done */
 async function gate(path, data, done) { const b = $('#go'); b.disabled = true; $('#ge1').textContent = ''; try { const r = await api(path, data); await done(r); } catch (e) { $('#ge1').textContent = e.message; b.disabled = false; $('#ge1').scrollIntoView({ block: 'nearest' }); } }
 const next = () => { const n = new URLSearchParams(location.search).get('next') || ''; return /^\/(app|join|link)(\/|$|\?)/.test(n) ? n : '/app'; };
+/* moving a box on the "arrange" window: with the arrows, or by dragging its handle */
+function shift(b, by) {
+  const li = b.closest('li'), lists = $$('#fboxes .order'), next = by < 0 ? li.previousElementSibling : li.nextElementSibling;
+  if (next) next[by < 0 ? 'before' : 'after'](li); else { const to = lists[lists.indexOf(li.parentElement) + by]; if (!to) return; to[by < 0 ? 'append' : 'prepend'](li); }
+  b.focus();
+}
+document.addEventListener('pointerdown', e => {
+  const grip = e.target.closest?.('.grip'); if (!grip || e.button) return; e.preventDefault(); const li = grip.closest('li'); li.classList.add('held');
+  const move = m => {
+    const el = document.elementFromPoint(m.clientX, m.clientY), over = el?.closest('.order li'), list = el?.closest('.order');
+    if (over && over !== li) { const r = over.getBoundingClientRect(); over[m.clientY < r.top + r.height / 2 ? 'before' : 'after'](li); } else if (!over && list && !list.contains(li)) list.append(li);
+  }, stop = () => { li.classList.remove('held'); removeEventListener('pointermove', move); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); };
+  addEventListener('pointermove', move); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+});
+document.addEventListener('keydown', e => { if (e.target.id === 'fq' && e.key === 'Enter') { e.preventDefault(); $('#fr a, #fr button')?.click(); } });
+document.addEventListener('keydown', e => { if ((e.key === '/' || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) && S.D?.co && !$('#dlg').open && !GATE[parts()[0]] && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); openDialog('find'); } });
 const FORM = {
+  frecover: () => gate('recover', { login: val('login'), code: val('code'), password: $('#password').value }, () => { location.href = '/app'; }),
+  frecovery: async () => { const b = $('#go'); b.disabled = true; try { const { code } = await api('recovery', { password: $('#rpw').value }); await reload(); draw(true); openDialog('recovery', { code }); } catch (e) { $('#de').textContent = e.message; b.disabled = false; } },
   flogin: () => gate('login', { login: val('login'), password: $('#password').value }, () => { location.href = next(); }),
   fsignup: f => gate(f.dataset.more ? 'companies' : 'signup', { company: val('company'), type: $('input[name=type]:checked').value, name: val('name'), title: val('title'), login: val('login'), password: $('#password')?.value, agree: $('#ok1')?.checked, code: val('code'), lang: S.lang }, () => { location.href = '/app/home'; }),
   finvite: f => { const m = f.querySelector('input').value.trim().match(/\/join\/([\w-]{20,})/); if (m) go(`/join/${m[1]}`); else $('#ge3').textContent = t('Αυτό δεν μοιάζει με πρόσκληση. Ο σύνδεσμος έχει μέσα του τη λέξη «join».', 'This does not look like an invitation. The link has the word “join” in it.'); },
   factivate: () => act('activate', { code: val('acode') }, t('Η εταιρεία σας ενεργοποιήθηκε. Προσθέστε τα άτομα.', 'Your company is active. Add your people.')),
-  fboxes: () => { const on = $$('#fboxes input:checked').map(x => x.value), co = S.side === 'co'; setHidden(co, choices(co).map(x => x.id).filter(x => !on.includes(x))); closeDialog(); draw(true); },
+  fboxes: () => { const col = k => $$(`#fboxes [data-col=${k}] li`).map(x => x.dataset.id); act('me', { boxes: { side: S.side, main: col('main'), aside: col('aside'), off: $$('#fboxes input:not(:checked)').map(x => x.value) } }); },
   fforgot: () => gate('forgot', { login: val('login') }, () => { $('#fforgot').innerHTML = `<p class="mine">${t('Αν υπάρχει λογαριασμός με αυτό το email, ο σύνδεσμος είναι ήδη καθ’ οδόν. Κοιτάξτε και στα ανεπιθύμητα.', 'If there is an account with this email, the link is on its way. Check your spam folder too.')}</p>`; }),
   freset: () => gate('reset', { token: parts()[1], password: $('#password').value }, () => { location.href = '/app'; }),
   fjoin: () => gate('join', { token: S.invite.token, name: val('name'), login: val('login'), password: $('#password').value, agree: $('#ok1').checked, lang: S.lang }, () => { location.href = '/app/today'; }),

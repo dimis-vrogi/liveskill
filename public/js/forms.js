@@ -1,8 +1,8 @@
 /* Every dialog: what it shows. What happens when it is sent is in actions.js. */
-import { choices, hidden } from './dash.js';
+import { plan } from './dash.js';
 import { LEVELS } from './content.js';
 import { drawing } from './art.js';
-import { $, S, D, t, L, H, esc, icon, quote, plus, iso, at, date, ago, me, mine, type, skills, skill, team, person, lvl, masters, own, mainGoal, proofsOf, kind, lv, only, face, btn, first, call, dot } from './core.js';
+import { $, S, D, t, L, H, esc, icon, quote, plus, iso, at, date, ago, me, mine, type, skills, skill, team, person, lvl, masters, own, mainGoal, proofsOf, kind, lv, only, face, btn, first, call, dot, many } from './core.js';
 
 /* ---------- the picture, document or link of a proof ---------- */
 export function picture(p) {
@@ -54,8 +54,30 @@ export const DIALOG = {
   },
   /* why does this person have this level? */
   boxes() {
-    const co = S.side === 'co', off = hidden(co);
-    return `<form id="fboxes">${top(t('Τι θέλεις να βλέπεις;', 'What do you want to see?'))}<p class="mut">${t('Η επιλογή μένει σε αυτή τη συσκευή.', 'The choice stays on this device.')}</p><div class="pick">${choices(co).map(x => `<label><input type="checkbox" name="box" value="${x.id}" ${off.has(x.id) ? '' : 'checked'}>${esc(x.name)}</label>`).join('')}</div><div class="row"><button class="btn" id="go">${t('Αποθήκευση', 'Save')}</button>${btn(t('Όλα ξανά', 'Show everything'), 'allboxes', '', 'line')}</div></form>`;
+    const co = S.side === 'co', p = plan(co), col = (k, name) => `<div><h3>${name}</h3><ul class="order" data-col="${k}">${p[k].map(id => `<li data-id="${id}"><span class="grip" aria-hidden="true">⠿</span><label><input type="checkbox" value="${id}" ${p.off.includes(id) ? '' : 'checked'}>${esc(p.name(id))}</label><button type="button" data-do="boxup" aria-label="${t('Πάνω', 'Up')}: ${esc(p.name(id))}">↑</button><button type="button" data-do="boxdown" aria-label="${t('Κάτω', 'Down')}: ${esc(p.name(id))}">↓</button></li>`).join('')}</ul></div>`;
+    return `<form id="fboxes">${top(t('Φτιάξε την αρχική σου', 'Arrange your dashboard'))}<p class="mut">${t('Σύρε τα κουτιά ή πάτα τα βέλη. Όσα ξετσεκάρεις δεν φαίνονται.', 'Drag the boxes or use the arrows. Boxes you untick are hidden.')}</p>${col('main', t('Κύρια στήλη', 'Main column'))}${col('aside', t('Πλαϊνή στήλη', 'Side column'))}${err}<div class="row"><button class="btn" id="go">${t('Αποθήκευση', 'Save')}</button>${btn(t('Όπως ήταν στην αρχή', 'Reset to default'), 'allboxes', '', 'line')}</div></form>`;
+  },
+  find() {
+    return `<div class="in">${top(t('Αναζήτηση', 'Search'))}<input type="search" id="fq" autocomplete="off" aria-label="${t('Αναζήτηση', 'Search')}" placeholder="${me().manager ? t('Άτομο, δεξιότητα ή σελίδα', 'Person, skill or page') : t('Δεξιότητα ή σελίδα', 'Skill or page')}"><div id="fr" aria-live="polite"></div></div>`;
+  },
+  who(a) {
+    const s = skill(a.s), by = n => team().filter(p => lvl(p.id, s.id) === n), gs = D().goals.filter(g => g.s === s.id && !g.reached && !person(g.who).gone);
+    return `<div class="in">${top(H(s.name))}${s.tech ? `<p>${t(`Χρειάζεστε ${many(s.need, 'άτομο που το κάνει', 'άτομα που το κάνουν')} χωρίς βοήθεια. Έχετε ${by(2).length + by(3).length}.`, `You need ${many(s.need, 'person who does', 'people who do')} it alone. You have ${by(2).length + by(3).length}.`)}</p>` : ''}
+      ${[3, 2, 1].map(n => by(n).length ? `<div class="stack" style="gap:8px"><div class="row">${lv(n)}<b>${H(LEVELS[n])}</b></div><div class="quick">${by(n).map(p => `<button type="button" data-do="dialog" data-v="why" data-who="${p.id}" data-s="${s.id}">${esc(p.name)}</button>`).join('')}</div></div>` : '').join('') || `<p class="mut">${t('Κανείς δεν έχει επίπεδο εδώ ακόμη.', 'Nobody has a level here yet.')}</p>`}
+      ${gs.length ? `<div><h3>${t('Το έχουν στόχο', 'Working towards it')}</h3><p>${gs.map(g => t(`${esc(person(g.who).name)}, επίπεδο ${g.n} έως ${date(g.due)}`, `${esc(person(g.who).name)}, level ${g.n} by ${date(g.due)}`)).join('<br>')}</p></div>` : ''}
+      <div class="row">${btn(t('Ομαδικός στόχος', 'Team goal'), 'dialog', `data-v="teamgoal" data-s="${s.id}"`, '', 'flag')}<a class="btn line" href="/app/team">${t('Όλος ο πίνακας', 'Full table')}</a></div></div>`;
+  },
+  feed(a) {
+    const co = a.side === 'co', on = me().feeds?.includes(co ? 'co' : 'me');
+    if (D().co.sandbox) return `<div class="in">${top(t('Στο ημερολόγιό σας', 'In your calendar'))}<p>${t('Με έναν σύνδεσμο, οι προθεσμίες φαίνονται στο Google Calendar, στο Outlook ή στο Apple Calendar και ενημερώνονται μόνες τους. Στη δοκιμή είναι κλειστό.', 'With a link, the deadlines show in Google Calendar, Outlook or Apple Calendar and update by themselves. It is off in the trial.')}</p></div>`;
+    if (a.url) return `<div class="in">${top(t('Ο σύνδεσμός σου είναι έτοιμος', 'Your link is ready'))}<p class="mine" style="overflow-wrap:anywhere;user-select:all">${esc(a.url)}</p><div class="row">${btn(t('Αντιγραφή', 'Copy'), 'copy', `data-text="${esc(a.url)}"`)}<a class="btn line" href="${esc(a.url.replace(/^https?:/, 'webcal:'))}">${t('Άνοιγμα σε Apple ή Outlook', 'Open in Apple or Outlook')}</a></div>
+      <ol class="nums"><li>${t('Για το Google Calendar, άνοιξέ το σε υπολογιστή.', 'For Google Calendar, open it on a computer.')}</li><li>${t('Δίπλα στο «Άλλα ημερολόγια» πάτα το + και μετά «Από διεύθυνση URL».', 'Next to “Other calendars” press + and then “From URL”.')}</li><li>${t('Επικόλλησε τον σύνδεσμο. Το Google μπορεί να θέλει έως μία ημέρα για κάθε αλλαγή.', 'Paste the link. Google can take up to a day to show each change.')}</li></ol>
+      <p class="hint">${t('Κράτησέ τον για σένα: όποιος τον έχει βλέπει τις ημερομηνίες. Δεν θα τον ξαναδείξουμε, αλλά μπορείς να φτιάξεις νέο.', 'Keep it to yourself: whoever has it sees the dates. We won’t show it again, but you can make a new one.')}</p></div>`;
+    return `<div class="in">${top(t('Στο ημερολόγιό σου', 'In your calendar'))}<p>${co ? t('Οι στόχοι και τα πιστοποιητικά όλης της ομάδας, στο Google Calendar, στο Outlook ή στο Apple Calendar. Ενημερώνονται μόνα τους.', 'The whole team’s goals and certificates, in Google Calendar, Outlook or Apple Calendar. They update by themselves.') : t('Οι στόχοι και τα πιστοποιητικά σου, στο Google Calendar, στο Outlook ή στο Apple Calendar. Ενημερώνονται μόνα τους.', 'Your goals and certificates, in Google Calendar, Outlook or Apple Calendar. They update by themselves.')}</p>${on ? `<p class="mine">${t('Έχεις ήδη έναν σύνδεσμο που δουλεύει. Αν φτιάξεις νέο, ο παλιός σταματά.', 'You already have a working link. If you make a new one, the old one stops.')}</p>` : ''}${err}<div class="row">${btn(on ? t('Νέος σύνδεσμος', 'New link') : t('Φτιάξε τον σύνδεσμο', 'Create the link'), 'feed', `data-side="${co ? 'co' : 'me'}" id="go"`)}${on ? btn(t('Κλείσιμο συνδέσμου', 'Turn the link off'), 'feedoff', `data-side="${co ? 'co' : 'me'}"`, 'line') : ''}</div></div>`;
+  },
+  recovery(a) {
+    if (a.code) return `<div class="in">${top(t('Ο κωδικός ανάκτησής σου', 'Your recovery code'))}<p class="mine codebig">${esc(a.code)}</p><div class="row">${btn(t('Αντιγραφή', 'Copy'), 'copy', `data-text="${esc(a.code)}"`)}${btn(t('Κατέβασμα', 'Download'), 'savecode', `data-code="${esc(a.code)}"`, 'line', 'down')}</div><p>${t('Γράψ’ τον σε χαρτί ή βάλ’ τον στον διαχειριστή κωδικών σου. Δεν θα τον ξαναδείξουμε.', 'Write it on paper or put it in your password manager. We won’t show it again.')}</p><p class="mut">${t('Αν ξεχάσεις τον κωδικό σου, πάτα «Ξέχασα τον κωδικό» στη σελίδα σύνδεσης. Δουλεύει μία φορά, μετά φτιάχνεις νέο.', 'If you forget your password, press “I forgot my password” on the sign-in page. It works once, then you make a new one.')}</p></div>`;
+    return `<form id="frecovery">${top(me().recovery ? t('Νέος κωδικός ανάκτησης', 'New recovery code') : t('Κωδικός ανάκτησης', 'Recovery code'))}${me().recovery ? `<p>${t('Ο παλιός θα σταματήσει να δουλεύει.', 'The old one will stop working.')}</p>` : ''}<input type="text" autocomplete="username" value="${esc(me().login)}" hidden><div><label for="rpw">${t('Ο κωδικός σύνδεσής σου', 'Your sign-in password')}</label><div class="pw"><input type="password" id="rpw" autocomplete="current-password" required><button type="button" data-do="peek">${t('Εμφάνιση', 'Show')}</button></div></div>${err}<button class="btn" id="go">${t('Συνέχεια', 'Continue')}</button></form>`;
   },
   why(a) {
     const p = person(a.who), s = skill(a.s), n = lvl(p.id, s.id) ?? 0, ps = D().proofs.filter(x => x.who === p.id && x.s === s.id && (x.state === 'ok' || x.state === 'void')), g = D().goals.find(x => x.who === p.id && x.s === s.id && !x.reached), ok = ps.filter(x => x.state === 'ok'), start = D().start[p.id]?.[s.id];
@@ -149,7 +171,7 @@ export function teamHint() { const s = $('#ts').value, n = +radio('tl'), have = 
 
 export function openDialog(name, args = {}) {
   const d = $('#dlg'); S.open = { name, args }; d.innerHTML = DIALOG[name](args); if (!d.open) d.showModal(); d.scrollTop = 0;
-  if (name === 'proof') { proofKind(); proofLevel(); } if (name === 'teamgoal') teamHint();
+  if (name === 'proof') { proofKind(); proofLevel(); } if (name === 'teamgoal') teamHint(); if (name === 'find') { found(''); $('#fq').focus(); }
 }
 export function closeDialog() { S.open = null; shot.file = null; const d = $('#dlg'); if (d.open) d.close(); d.innerHTML = ''; }
 
@@ -160,4 +182,15 @@ export function shrink(file) {
     im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => b ? ok(new File([b], (file.name || 'photo').replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' })) : no(new Error('blob')), 'image/jpeg', .8); };
     im.onerror = () => { URL.revokeObjectURL(url); no(new Error('image')); }; im.src = url;
   });
+}
+
+/* ---------- search: pages, skills and, for whoever sees the company, people ---------- */
+const flat = x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ς/g, 'σ');
+export const pageList = { get: () => [] };                /* app.js fills this in */
+export function found(q) {
+  const w = flat(q).split(/\s+/).filter(Boolean), hit = (...x) => { const s = ' ' + flat(x.join(' ')); return w.every(y => s.includes(' ' + y)); }, boss = me().manager, out = [];
+  if (w.length && boss) for (const p of team()) if (hit(p.name, p.title)) out.push(`<a href="/app/audit?person=${p.id}">${face(p)}<span><b>${esc(p.name)}</b><small>${esc(p.title || t('Άτομο', 'Person'))}</small></span></a>`);
+  if (w.length && D().co) for (const s of skills()) if (hit(...s.name)) out.push(`<button type="button" data-do="dialog" ${boss ? `data-v="who"` : `data-v="why" data-who="${mine()}"`} data-s="${s.id}">${icon('steps')}<span><b>${H(s.name)}</b><small>${boss ? t('Ποιος το κάνει', 'Who can do it') : t('Το επίπεδό σου', 'Your level')}</small></span></button>`);
+  for (const p of pageList.get()) if (hit(...p.name)) out.push(`<a href="${p.href}">${icon(p.icon)}<span><b>${H(p.name)}</b><small>${p.where}</small></span></a>`);
+  $('#fr').innerHTML = out.length ? `<ul class="hits">${out.slice(0, 12).map(x => `<li>${x}</li>`).join('')}</ul>` : `<p class="mut">${t('Δεν βρέθηκε κάτι.', 'Nothing found.')}</p>`;
 }

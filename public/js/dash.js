@@ -1,6 +1,6 @@
 /* The two dashboards and the calendar. Each person chooses which boxes to see; the choice stays on this device.
    The company's side shows confirmed skills, goals and certificates. Never the coach, a streak or a proof that was not confirmed. */
-import { S, D, t, L, H, esc, icon, quote, many, day0, plus, iso, at, gap, date, me, mine, skills, skill, team, person, lvl, able, risks, own, openGoals, mainGoal, proofsOf, forMe, left, first, call, stairs, only, face, goalState, chip, daysLeft, head, btn, dot, remember } from './core.js';
+import { S, D, t, L, H, esc, icon, quote, many, day0, plus, iso, at, gap, date, me, mine, skills, skill, team, person, lvl, able, risks, own, openGoals, mainGoal, proofsOf, forMe, left, first, call, stairs, only, face, goalState, chip, daysLeft, head, btn, dot } from './core.js';
 import { weekTask, streak, sendBtn } from './me.js';
 import { steps } from './co.js';
 
@@ -40,7 +40,7 @@ function small(co) {
 }
 function full(co) {
   const m = monthOf(), all = dates(co), on = byDay(all), today = iso(day0()), list = all.filter(e => e.on.slice(0, 7) === iso(m).slice(0, 7));
-  return head(t('Ημερολόγιο', 'Calendar'), co ? t('Στόχοι και πιστοποιητικά όλης της ομάδας.', 'Goals and certificates of the whole team.') : t('Οι στόχοι και τα πιστοποιητικά σου, μαζί με τους στόχους της ομάδας.', 'Your goals and certificates, with the team’s goals.')) +
+  return head(t('Ημερολόγιο', 'Calendar'), co ? t('Στόχοι και πιστοποιητικά όλης της ομάδας.', 'Goals and certificates of the whole team.') : t('Οι στόχοι και τα πιστοποιητικά σου, μαζί με τους στόχους της ομάδας.', 'Your goals and certificates, with the team’s goals.'), btn(t('Στο Google, Outlook ή Apple', 'In Google, Outlook or Apple'), 'dialog', `data-v="feed" data-side="${co ? 'co' : 'me'}"`, 'line', 'cal')) +
     `<section class="box"><header><h2>${esc(name(m))}</h2><div class="row">${S.month ? btn(t('Σήμερα', 'Today'), 'month', 'data-v="0"', 'line small') : ''}${turn()}</div></header>
     <table class="cal"><thead><tr>${weekdays('short').map(d => `<th scope="col">${esc(d)}</th>`).join('')}</tr></thead><tbody>${cells(m).reduce((rows, d, i) => { if (i % 7 === 0) rows.push(''); const k = iso(d), e = on[k] || []; rows[rows.length - 1] += `<td class="${d.getMonth() !== m.getMonth() ? 'other' : ''} ${k === today ? 'now' : ''}"><span>${d.getDate()}</span>${e.slice(0, 3).map(x => `<a class="k-${x.k} ${x.bad ? 'bad' : ''}" href="${x.href}" title="${x.title}">${x.title}</a>`).join('')}${e.length > 3 ? `<small>+${e.length - 3}</small>` : ''}</td>`; return rows; }, []).map(r => `<tr>${r}</tr>`).join('')}</tbody></table>
     <div class="key">${Object.entries(KIND).map(([k, x]) => `<span><i class="dot k-${k}"></i>${H(x.slice(0, 2))}</span>`).join('')}</div></section>
@@ -79,21 +79,23 @@ const CO_ = {
   dates: { name: ['Προθεσμίες', 'Deadlines'], big: 1, draw: () => deadlines(true) },
   cover: { name: ['Ποιες δουλειές καλύπτονται', 'Which jobs are covered'], big: 1, draw() {
     const rk = new Set(risks().map(s => s.id)), list = skills().filter(s => s.tech).sort((a, b) => rk.has(b.id) - rk.has(a.id)).slice(0, 8);
-    return box('cover', t('Ποιες δουλειές καλύπτονται', 'Which jobs are covered'), `<ul class="tiles">${list.map(s => { const who = able(s.id), ok = !rk.has(s.id); return `<li><a href="/app/team"><span class="top3 ${ok ? 'v2' : 'short'}"><b>${who.length}/${s.need}</b><span>${ok ? t('Καλύπτεται', 'Covered') : s.need - who.length === 1 ? t('Χρειάζεται άλλος ένας', 'Needs one more') : t(`Χρειάζονται ${s.need - who.length}`, `Needs ${s.need - who.length} more`)}</span></span><span class="in3"><b>${H(s.name)}</b><small>${who.length ? esc(who.slice(0, 2).map(p => p.name).join(', ')) + (who.length > 2 ? ` +${who.length - 2}` : '') : t('Κανείς χωρίς βοήθεια', 'Nobody does it alone')}</small></span></a></li>`; }).join('')}</ul>`, go('/app/team', t('Όλος ο πίνακας', 'Full table'))); } },
+    return box('cover', t('Ποιες δουλειές καλύπτονται', 'Which jobs are covered'), `<ul class="tiles">${list.map(s => { const who = able(s.id), ok = !rk.has(s.id); return `<li><button type="button" data-do="dialog" data-v="who" data-s="${s.id}"><span class="top3 ${ok ? 'v2' : 'short'}"><b>${who.length}/${s.need}</b><span>${ok ? t('Καλύπτεται', 'Covered') : s.need - who.length === 1 ? t('Χρειάζεται άλλος ένας', 'Needs one more') : t(`Χρειάζονται ${s.need - who.length}`, `Needs ${s.need - who.length} more`)}</span></span><span class="in3"><b>${H(s.name)}</b><small>${who.length ? esc(who.slice(0, 2).map(p => p.name).join(', ')) + (who.length > 2 ? ` +${who.length - 2}` : '') : t('Κανείς χωρίς βοήθεια', 'Nobody does it alone')}</small></span></button></li>`; }).join('')}</ul>`, go('/app/team', t('Όλος ο πίνακας', 'Full table'))); } },
   latest: { name: ['Τελευταίες επιβεβαιώσεις', 'Latest confirmations'], big: 1, draw() { const l = D().proofs.filter(p => p.state === 'ok').sort((a, b) => at(b.seen) - at(a.seen)).slice(0, 5); return box('latest', t('Τελευταίες επιβεβαιώσεις', 'Latest confirmations'), l.length ? `<ul class="list">${l.map(p => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div class="say">${face(person(p.who))}<p><button type="button" class="inline" data-do="dialog" data-v="why" data-who="${p.who}" data-s="${p.s}">${esc(person(p.who).name)}, ${H(skill(p.s).name)}</button><br><span class="mut">${t('Επίπεδο', 'Level')} ${p.n}. ${t('Επιβεβαίωση', 'Confirmed by')}: ${esc(p.byName)}</span></p></div><span class="mut small">${date(p.seen)}</span></li>`).join('')}</ul>` : none(t('Καμία ακόμη.', 'None yet.')), go('/app/confirm', t('Όλες', 'All'))); } },
   calendar: { name: ['Ημερολόγιο', 'Calendar'], draw: () => small(true) },
   team: { name: ['Στόχοι της ομάδας', 'Team goals'], draw: () => teamGoals(true) },
   certs: { name: ['Πιστοποιητικά που λήγουν', 'Certificates about to expire'], draw() { const l = D().certs.filter(c => !person(c.who).gone && left(c) <= 60).sort((a, b) => left(a) - left(b)).slice(0, 5); return box('certs', t('Πιστοποιητικά που λήγουν', 'Certificates about to expire'), l.length ? `<ul class="list">${l.map(c => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><p><b>${esc(person(c.who).name)}</b><br><span class="mut">${esc(c.name)}</span></p>${daysLeft(c)}</li>`).join('')}</ul>` : none(t('Τίποτα δεν λήγει μέσα σε 60 ημέρες.', 'Nothing expires within 60 days.')), go('/app/certificates', t('Όλα', 'All'))); } },
 };
 
-/* ---------- which boxes this person wants ---------- */
-const key = co => `boxes-${co ? 'co' : 'me'}`;
-export const hidden = co => new Set((remember(key(co)) || '').split(',').filter(Boolean));
-export const setHidden = (co, list) => remember(key(co), list.join(','));
-export const choices = co => Object.entries(co ? CO_ : MY).map(([id, x]) => ({ id, name: L(x.name) }));
+/* ---------- which boxes this person wants, and where. Saved with the account, so it is the same on every device ---------- */
+export function plan(co) {
+  const all = co ? CO_ : MY, p = me().prefs?.[`boxes_${co ? 'co' : 'me'}`], ids = Object.keys(all), known = x => (x || []).filter(id => all[id]);
+  const out = { main: known(p?.main), aside: known(p?.aside), off: known(p?.off) }, have = new Set([...out.main, ...out.aside]);
+  for (const id of ids) if (!have.has(id)) (all[id].big ? out.main : out.aside).push(id);      /* a box that is new since then */
+  return { ...out, name: id => L(all[id].name) };
+}
 
 const quick = list => `<nav class="shorts" aria-label="${t('Συντομεύσεις', 'Shortcuts')}">${list.map(([ic, label, how]) => how[0] === '/' ? `<a href="${how}">${icon(ic)}<span>${label}</span></a>` : `<button type="button" data-do="dialog" ${how}>${icon(ic)}<span>${label}</span></button>`).join('')}</nav>`;
-const layout = (co, top) => { const off = hidden(co), all = Object.entries(co ? CO_ : MY).filter(([id]) => !off.has(id)), part = big => all.filter(([, x]) => !!x.big === big).map(([, x]) => x.draw()).join(''); return `${top}<div class="dash"><div>${part(true)}</div><div>${part(false)}</div></div>`; };
+const layout = (co, top) => { const p = plan(co), all = co ? CO_ : MY, part = k => p[k].filter(id => !p.off.includes(id)).map(id => all[id].draw()).join(''); return `${top}<div class="dash"><div>${part('main')}</div><div>${part('aside')}</div></div>`; };
 const tune = () => btn(t('Προσαρμογή', 'Customise'), 'dialog', 'data-v="boxes"', 'line small', 'tune');
 const today = () => { const x = day0().toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' }); return esc(x[0].toUpperCase() + x.slice(1)); };
 const hello = () => { const h = new Date().getHours(); return `${h < 12 ? t('Καλημέρα', 'Good morning') : h < 18 ? t('Καλησπέρα', 'Good afternoon') : t('Καλησπέρα', 'Good evening')}, ${esc(t(call(me().name), first(me().name)))}`; };
@@ -110,7 +112,10 @@ export const DASH = {
 
 /* The bell: only what needs this person now. */
 export function bell(co) {
+  const own = [], m = me();
+  if (m.operator && m.waiting) own.push({ text: t(m.waiting === 1 ? '1 εταιρεία περιμένει ενεργοποίηση' : `${m.waiting} εταιρείες περιμένουν ενεργοποίηση`, m.waiting === 1 ? '1 company is waiting to be activated' : `${m.waiting} companies are waiting to be activated`), href: '/app/admin' });
+  if (m.owner && m.hasPass && !m.recovery && !D().on.mail && !D().co.sandbox) own.push({ text: t('Κρατήστε έναν κωδικό ανάκτησης, για να μη μείνετε εκτός αν ξεχάσετε τον κωδικό σας', 'Keep a recovery code, so that a forgotten password does not lock you out'), href: '/app/account' });
   const out = forMe().map(p => ({ text: t(`${esc(person(p.who).name)} ζητά επιβεβαίωση: ${H(skill(p.s).name)}`, `${esc(person(p.who).name)} asks for confirmation: ${H(skill(p.s).name)}`), href: co ? '/app/confirm' : '/app/today' }));
   for (const e of dates(co)) if (!e.done && (e.bad || (gap(e.on) >= 0 && gap(e.on) <= 7))) out.push({ text: `${e.title}: ${e.bad ? (e.k === 'cert' ? t('έληξε', 'expired') : t('εκπρόθεσμος στόχος', 'overdue goal')) : gap(e.on) === 0 ? t('σήμερα', 'today') : t(`σε ${many(gap(e.on), 'ημέρα', 'ημέρες')}`, `in ${many(gap(e.on), 'day', 'days')}`)}`, href: e.href });
-  return out;
+  return [...own, ...out];
 }

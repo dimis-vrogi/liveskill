@@ -6,6 +6,7 @@ import { on, Oops, json, sendJson, cookies, address, limit, forget, text, signIn
 import { createCompany } from './company.js';
 import { createSandbox } from './sandbox.js';
 import { writeMail } from './mail.js';
+import { tell } from './tell.js';
 
 /* ---------- passwords ---------- */
 const scrypt = promisify(crypto.scrypt), COST = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
@@ -53,7 +54,7 @@ export async function openSession(q, req, res, user, member) {
 export async function whoIs(db, req) {
   const t = cookies(req)[COOKIE]; if (!t || t.length > 100) return null;
   return db.system(async q => {
-    const r = await q.one(`SELECT s.id AS session, s.seen_at < now() - interval '1 hour' AS old, u.id AS user, u.login, u.email, u.name, u.lang, (u.verified_at IS NOT NULL OR ${!cfg.mailOn}) AS verified, u.google_id IS NOT NULL AS google, u.password <> '${NOPASS}' AS has_password, u.ai_ok_at IS NOT NULL AS ai_ok, u.prefs,
+    const r = await q.one(`SELECT s.id AS session, s.seen_at < now() - interval '1 hour' AS old, u.id AS user, u.login, u.email, u.name, u.lang, (u.verified_at IS NOT NULL OR ${!cfg.mailOn}) AS verified, u.google_id IS NOT NULL AS google, u.password <> '${NOPASS}' AS has_password, u.recovery IS NOT NULL AS recovery, u.ai_ok_at IS NOT NULL AS ai_ok, u.prefs,
         m.id AS member, m.name AS member_name, m.title, m.manager, m.owner, m.left_at IS NOT NULL AS gone, c.id AS company, c.name AS company_name, c.type, c.sandbox, c.ai, c.badge_name, c.active_at IS NOT NULL AS active, c.created_at AS company_since
       FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN members m ON m.id = s.member_id AND m.user_id = u.id LEFT JOIN companies c ON c.id = m.company_id WHERE s.id = $1 AND s.expires_at > now()`, [print(t)]);
     if (!r) return null;
@@ -66,7 +67,7 @@ export async function whoIs(db, req) {
     return r;
   });
 }
-const whoIsAgain = async (q, session) => { const r = await q.one(`SELECT s.id AS session, u.id AS user, u.login, u.email, u.name, u.lang, (u.verified_at IS NOT NULL OR ${!cfg.mailOn}) AS verified, u.google_id IS NOT NULL AS google, u.password <> '${NOPASS}' AS has_password, u.ai_ok_at IS NOT NULL AS ai_ok, u.prefs,
+const whoIsAgain = async (q, session) => { const r = await q.one(`SELECT s.id AS session, u.id AS user, u.login, u.email, u.name, u.lang, (u.verified_at IS NOT NULL OR ${!cfg.mailOn}) AS verified, u.google_id IS NOT NULL AS google, u.password <> '${NOPASS}' AS has_password, u.recovery IS NOT NULL AS recovery, u.ai_ok_at IS NOT NULL AS ai_ok, u.prefs,
   m.id AS member, m.name AS member_name, m.title, m.manager AND m.left_at IS NULL AS manager, m.owner AND m.left_at IS NULL AS owner, m.left_at IS NOT NULL AS gone, c.id AS company, c.name AS company_name, c.type, c.sandbox, c.ai, c.badge_name, c.active_at IS NOT NULL AS active, c.created_at AS company_since
   FROM sessions s JOIN users u ON u.id = s.user_id JOIN members m ON m.id = s.member_id JOIN companies c ON c.id = m.company_id WHERE s.id = $1`, [session]); return r; };
 
@@ -94,6 +95,17 @@ export function codeOk(code) {
 /* While emails are off nobody can prove an address, so the operator's own address needs the code. Otherwise a stranger could take it first. */
 const reserved = (who, ok) => { if (!cfg.mailOn && cfg.signupCode && !ok && cfg.operators.includes(who)) throw new Oops(403, 'Αυτό το email χρειάζεται τον κωδικό πρόσκλησης.', 'This email needs the invitation code.', 'code'); };
 
+/* A company without the code waits: whoever runs LiveSkill hears about it, on the phone or by email. */
+async function tellOperators(q, company) {
+  const ids = await q(`SELECT DISTINCT ON (u.id) m.id FROM users u JOIN members m ON m.user_id = u.id AND m.left_at IS NULL WHERE u.email = ANY($1) AND (u.verified_at IS NOT NULL OR ${!cfg.mailOn}) ORDER BY u.id, m.created_at`, [cfg.operators]);
+  if (ids.length) await tell(q, ids.map(x => x.id), 'company', { name: company, path: '/app/admin' });
+}
+
+/* A recovery code: 20 letters and digits without the ones that look alike. Greek capitals that look the same are read as Latin. */
+const SIGNS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', LOOK = { Α: 'A', Β: 'B', Ε: 'E', Ζ: 'Z', Η: 'H', Κ: 'K', Μ: 'M', Ν: 'N', Ρ: 'P', Τ: 'T', Υ: 'Y', Χ: 'X' };
+const newCode = () => [...crypto.randomBytes(20)].map(b => SIGNS[b & 31]).join('').replace(/(.{4})(?=.)/g, '$1-');
+const plain = v => String(v || '').slice(0, 100).toUpperCase().replace(/[ΑΒΕΖΗΚΜΝΡΤΥΧ]/g, x => LOOK[x]).replace(/[^A-Z0-9]/g, '');
+
 export function routes(db) {
   /* ---------- create a company ---------- */
   on('POST /api/signup', async c => {
@@ -109,7 +121,7 @@ export function routes(db) {
     await db.system(async q => {
       if (await q.one(`SELECT 1 FROM users WHERE login = $1`, [who])) throw new Oops(409, 'Υπάρχει ήδη λογαριασμός με αυτό το email. Συνδεθείτε.', 'There is already an account with this email. Please sign in.', 'exists');
       const user = await q.val(`INSERT INTO users (login, email, name, password, lang, verified_at) VALUES ($1, $1, $2, $3, $4, NULL) RETURNING id`, [who, name, pw, lang]);
-      const { member } = await createCompany(q, { name: company, type, user, person: name, title, active });
+      const { member } = await createCompany(q, { name: company, type, user, person: name, title, active }); if (!active) await tellOperators(q, company);
       if (cfg.mailOn) await askToVerify(q, user, who, name, lang, site(c.req));
       await openSession(q, c.req, c.res, user, member);
     });
@@ -120,7 +132,7 @@ export function routes(db) {
     const b = await json(c.req), name = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.');
     const active = codeOk(b.code), first = !await db.system(q => q.one(`SELECT 1 FROM members WHERE user_id = $1`, [me.user]));
     if (first && b.agree !== true) throw new Oops(400, 'Διαβάστε και αποδεχτείτε τους όρους.', 'Please read and accept the terms.', 'agree');
-    await db.system(async q => { const { member } = await createCompany(q, { name, type: b.type === 'soft' ? 'soft' : 'con', user: me.user, person: me.name, title: text(b.title, 60), active }); await q(`UPDATE sessions SET member_id = $2 WHERE id = $1`, [me.session, member]); });
+    await db.system(async q => { const { member } = await createCompany(q, { name, type: b.type === 'soft' ? 'soft' : 'con', user: me.user, person: me.name, title: text(b.title, 60), active }); if (!active) await tellOperators(q, name); await q(`UPDATE sessions SET member_id = $2 WHERE id = $1`, [me.session, member]); });
     sendJson(c.req, c.res);
   });
   on('POST /api/try', async c => {                      /* the invented team of ten */
@@ -188,9 +200,27 @@ export function routes(db) {
     const pw = await hash(goodPassword(b.password));
     await db.system(async q => {
       const t = await readToken(q, 'reset', b.token); if (!t) throw expired(); await useToken(q, b.token);
-      await q(`UPDATE users SET password = $2, verified_at = coalesce(verified_at, now()) WHERE id = $1`, [t.user_id, pw]);
+      await q(`UPDATE users SET password = $2, recovery = NULL, verified_at = coalesce(verified_at, now()) WHERE id = $1`, [t.user_id, pw]);
       await q(`DELETE FROM sessions WHERE user_id = $1`, [t.user_id]);
       await openSession(q, c.req, c.res, t.user_id, null);
+    });
+    sendJson(c.req, c.res);
+  });
+  on('POST /api/recovery', async c => {                 /* a new recovery code, shown once; the old one stops */
+    const me = c.me; if (!me || me.sandbox) throw signIn(); limit(`recovery ${me.user}`, 8, 60);
+    const b = await json(c.req), u = await db.system(q => q.one(`SELECT password FROM users WHERE id = $1`, [me.user]));
+    if (u.password === NOPASS) throw new Oops(400, 'Μπαίνετε με Google. Βάλτε πρώτα έναν κωδικό στη σελίδα «Λογαριασμός».', 'You sign in with Google. Set a password on the Account page first.', 'nopass');
+    if (!await matches(b.password || '', u.password)) throw new Oops(400, 'Ο κωδικός δεν είναι σωστός.', 'The password is not right.', 'wrong');
+    const code = newCode(); await db.system(q => q(`UPDATE users SET recovery = $2 WHERE id = $1`, [me.user, print(plain(code))])); sendJson(c.req, c.res, { code });
+  });
+  on('POST /api/recover', async c => {                  /* back in with the code: a new password, and every other device is signed out */
+    const b = await json(c.req), who = login(b.login), ip = address(c.req); limit(`recover ${ip}`, 20, 60); limit(`recover ${who}`, 10, 60);
+    const code = print(plain(b.code)), find = q => q.one(`SELECT id, name, recovery FROM users WHERE login = $1`, [who]), wrong = () => new Oops(400, 'Το email ή ο κωδικός ανάκτησης δεν είναι σωστά.', 'The email or the recovery code is not right.', 'wrong');
+    const u = await db.system(find); if (!u?.recovery || !same(u.recovery, code)) throw wrong();
+    const pw = await hash(goodPassword(b.password, who, u.name));
+    await db.system(async q => {
+      if (!await q.count(`UPDATE users SET password = $2, recovery = NULL WHERE id = $1 AND recovery = $3`, [u.id, pw, code])) throw wrong();
+      await q(`DELETE FROM sessions WHERE user_id = $1`, [u.id]); await openSession(q, c.req, c.res, u.id, null);
     });
     sendJson(c.req, c.res);
   });
