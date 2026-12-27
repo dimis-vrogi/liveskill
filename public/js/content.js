@@ -102,4 +102,4 @@ export const LICENCE = {
 };
 
 /* Licences that are renewed by law rather than expire */
-export const RENEWED = /^(Άδεια|.*licen[cs]e)/i;
+export const RENEWED = /^[ΆΑ]δεια|licen[cs]e/i;

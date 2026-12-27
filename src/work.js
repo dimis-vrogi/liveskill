@@ -13,6 +13,9 @@ const ruleBroken = e => {
   throw e;
 };
 
+/* What a certificate may hold: name, issued, expires, renewed by law, where the paper is */
+export const certOf = b => { const name = text(b.name, 80, 2, 'Γράψτε το όνομα του πιστοποιητικού.', 'Enter the certificate’s name.'), issued = day(b.issued, true), expires = day(b.expires, true); if (issued && expires && expires < issued) throw new Oops(400, 'Η λήξη είναι πριν από την έκδοση.', 'It expires before it was issued.', 'date'); return [name, issued, expires, !!(expires && RENEWED.test(name)), text(b.kept, 80)]; };
+
 /* ---------- pictures and documents ---------- */
 const magic = b => b.length > 12 && (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png'
   : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : b.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf' : null);
@@ -139,7 +142,6 @@ export function routes(db) {
   on('POST /api/team-goals/:id/remove', async c => { manager(c); if (!await db.tx(who(c), q => q.count(`UPDATE team_goals SET dropped_at = now() WHERE id = $1 AND dropped_at IS NULL`, [id(c.p.id)]))) throw notFound(); sendJson(c.req, c.res); });
 
   /* ---------- certificates ---------- */
-  const certOf = b => { const name = text(b.name, 80, 2, 'Γράψτε το όνομα του πιστοποιητικού.', 'Enter the certificate’s name.'), issued = day(b.issued, true), expires = day(b.expires, true); if (issued && expires && expires < issued) throw new Oops(400, 'Η λήξη είναι πριν από την έκδοση.', 'It expires before it was issued.', 'date'); return [name, issued, expires, !!(expires && RENEWED.test(name)), text(b.kept, 80)]; };
   on('POST /api/certs', async c => {
     const me = active(c), b = await json(c.req), pid = b.member ? id(b.member) : me.member; if (pid !== me.member && !me.manager) throw noRight();
     await db.tx(who(c), async q => { const p = await q.one(`SELECT name FROM members WHERE id = $1`, [pid]); if (!p) throw notFound(); const v = certOf(b); await q(`INSERT INTO certs (company_id, member_id, name, issued, expires, renew, kept) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [me.company, pid, ...v]); await note(q, me, `Νέο πιστοποιητικό, ${p.name}: ${v[0]}`, `New certificate, ${p.name}: ${v[0]}`); }).catch(ruleBroken);

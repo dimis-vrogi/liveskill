@@ -8,7 +8,7 @@ import { openSession } from './auth.js';
 import { createSandbox } from './sandbox.js';
 import { PRIVACY, TERMS, AGREEMENT, DAY, draft } from './legal.js';
 
-const MODULES = ['content', 'art', 'words', 'core', 'me', 'co', 'coach', 'forms', 'gate', 'app', 'dash'];
+const MODULES = ['content', 'art', 'words', 'core', 'me', 'co', 'coach', 'forms', 'gate', 'app', 'dash', 'person', 'import', 'columns', 'xlsx', 'tour'];
 const head = ({ L, title, about = '', url, image, extra = '' }) => `<!DOCTYPE html>
 <html lang="${L ? 'en' : 'el'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>${about ? `<meta name="description" content="${esc(about)}">` : ''}

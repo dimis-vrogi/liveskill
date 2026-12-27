@@ -33,9 +33,9 @@ export async function body(req, most = 200e3) {
   for await (const p of req) { n += p.length; if (n > most) throw new Oops(413, 'Το αρχείο είναι πολύ μεγάλο.', 'The file is too large.', 'size'); parts.push(p); }
   return Buffer.concat(parts);
 }
-export async function json(req) {
+export async function json(req, most) {
   if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new Oops(415, 'Λάθος μορφή.', 'Wrong format.');
-  const b = await body(req); let x;
+  const b = await body(req, most); let x;
   try { x = b.length ? JSON.parse(b) : {}; } catch { throw new Oops(400, 'Λάθος μορφή.', 'Wrong format.'); }
   if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Oops(400, 'Λάθος μορφή.', 'Wrong format.');
   return x;

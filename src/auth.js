@@ -7,6 +7,7 @@ import { createCompany } from './company.js';
 import { createSandbox } from './sandbox.js';
 import { writeMail } from './mail.js';
 import { tell } from './tell.js';
+import { contact } from '../public/js/words.js';
 
 /* ---------- passwords ---------- */
 const scrypt = promisify(crypto.scrypt), COST = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
@@ -32,12 +33,8 @@ export function goodPassword(v, ...about) {
 
 /* People sign in with an email or, if they have none, with their mobile number */
 export function login(v, optional) {
-  const x = String(v ?? '').trim();
-  if (!x && optional) return null;
-  if (x.length > 200) throw new Oops(400, 'Γράψτε ένα email ή ένα κινητό, π.χ. 6912345678.', 'Enter an email or a mobile number, e.g. +306912345678.', 'login');
-  if (/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(x)) return x.toLowerCase();
-  let p = x.replace(/[\s().-]/g, ''); if (/^69\d{8}$/.test(p)) p = '+30' + p; if (/^00\d{8,}$/.test(p)) p = '+' + p.slice(2);
-  if (/^\+\d{8,15}$/.test(p)) return p;
+  if (!String(v ?? '').trim() && optional) return null;
+  const x = contact(v); if (x) return x;
   throw new Oops(400, 'Γράψτε ένα email ή ένα κινητό, π.χ. 6912345678.', 'Enter an email or a mobile number, e.g. +306912345678.', 'login');
 }
 const isMail = x => x.includes('@');

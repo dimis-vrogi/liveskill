@@ -1,8 +1,8 @@
 /* The small tools that every page uses: language, dates, talking to the server, and quick answers about the open company. */
 import { LEVELS, TYPES } from './content.js';
 import { esc, icon } from './art.js';
-import { first, call, dot } from './words.js';
-export { esc, icon, first, call, dot };
+import { first, call, dot, flat, bare, contact } from './words.js';
+export { esc, icon, first, call, dot, flat, bare, contact };
 
 export const $ = (q, e = document) => e.querySelector(q);
 export const $$ = (q, e = document) => [...e.querySelectorAll(q)];
@@ -70,6 +70,8 @@ export const stairs = (n, goal, name = own) => `<ol class="stairs" aria-label="$
 export const only = () => `<span class="tag">${icon('lock')}${t('Μόνο εσύ το βλέπεις', 'Only you see this')}</span>`;
 export const both = () => `<span class="tag">${icon('eye')}${t('Το βλέπει και η εταιρεία', 'Your company sees this too')}</span>`;
 export const face = p => `<span class="face" aria-hidden="true">${esc((p.name || '?')[0])}</span>`;
+/* on the company's pages a name opens that person's page */
+export const named = p => S.side === 'co' && S.D.me.manager && p.name !== '–' ? `<a class="name" href="/app/person/${p.id}">${esc(p.name)}</a>` : esc(p.name);
 export const chip = (c, x) => `<span class="chip ${c}">${x}</span>`;
 export const goalChip = g => ({ done: chip('', t('Επιτεύχθηκε', 'Reached')), late: chip('bad', t('Εκπρόθεσμος', 'Overdue')), on: chip('plain', t('Σε εξέλιξη', 'In progress')) })[goalState(g)];
 export const daysLeft = c => { const n = left(c); return n === Infinity ? chip('plain', t('Χωρίς λήξη', 'No expiry')) : n < 0 ? chip('bad', c.renew ? t('Πέρασε η προθεσμία', 'Deadline passed') : t('Έληξε', 'Expired')) : chip(n <= 7 ? 'bad' : n <= 60 ? 'wait' : 'plain', n === 0 ? t('σήμερα', 'today') : n > 730 ? t(`σε ${Math.floor(n / 365)} χρόνια`, `in ${Math.floor(n / 365)} years`) : t(`σε ${many(n, 'ημέρα', 'ημέρες')}`, `in ${many(n, 'day', 'days')}`)); };

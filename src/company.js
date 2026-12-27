@@ -10,6 +10,8 @@ export const who = c => ({ user: c.me.user, member: c.me.member, company: c.me.c
 export function member(c) { if (!c.me) throw signIn(); if (!c.me.member) throw noRight(); return c.me; }
 export function active(c) { const me = member(c); if (me.gone) throw new Oops(403, 'Δεν ανήκεις πια σε αυτή την εταιρεία. Το αρχείο σου μένει δικό σου.', 'You are no longer in this company. Your record stays yours.', 'gone'); return me; }
 export function manager(c) { const me = active(c); if (!me.manager) throw noRight(); return me; }
+/* a company that nobody has activated yet looks around, but does not add people */
+export function opened(c) { const me = manager(c); if (!me.active) throw new Oops(403, 'Θα προσθέσετε άτομα μόλις ενεργοποιηθεί η εταιρεία σας. Μέχρι τότε δείτε πώς δουλεύει με τη φανταστική ομάδα.', 'You can add people as soon as your company is activated. Until then, see how it works with the invented team.', 'inactive'); return me; }
 export const note = (q, me, el, en) => q(`INSERT INTO history (company_id, actor, text_el, text_en) VALUES ($1, $2, $3, $4)`, [me.company, me.member_name, el, en]);
 
 /* ---------- a new company ---------- */
@@ -62,7 +64,7 @@ export function routes(db) {
 
   /* ---------- people ---------- */
   on('POST /api/people', async c => {                   /* one person or a pasted list */
-    const me = manager(c); if (!me.active) throw new Oops(403, 'Θα προσθέσετε άτομα μόλις ενεργοποιηθεί η εταιρεία σας. Μέχρι τότε δείτε πώς δουλεύει με τη φανταστική ομάδα.', 'You can add people as soon as your company is activated. Until then, see how it works with the invented team.', 'inactive');
+    const me = opened(c);
     const b = await json(c.req), rows = Array.isArray(b.people) ? b.people : [b];
     if (!rows.length || rows.length > 150) throw new Oops(400, 'Προσθέστε από 1 έως 150 άτομα τη φορά.', 'Add between 1 and 150 people at a time.', 'many');
     const clean = rows.map(r => ({ name: text(r.name, 80, 2, 'Κάθε άτομο χρειάζεται όνομα.', 'Every person needs a name.'), title: text(r.title, 60), email: r.email ? login(r.email) : null }));

@@ -45,7 +45,7 @@ export function routes(db) {
       if (b.lang === 'el' || b.lang === 'en') await q(`UPDATE users SET lang = $2 WHERE id = $1`, [me.user, b.lang]);
       if (b.name !== undefined && !me.sandbox) { const n = text(b.name, 80, 2, 'Γράψε το όνομά σου.', 'Enter your name.'); await q(`UPDATE users SET name = $2 WHERE id = $1`, [me.user, n]); if (me.member && !me.gone) await q(`UPDATE members SET name = $2 WHERE id = $1`, [me.member, n]); }
       if (b.aiOk !== undefined) await q(`UPDATE users SET ai_ok_at = CASE WHEN $2 THEN now() END WHERE id = $1`, [me.user, !!b.aiOk]);
-      if (b.prefs && typeof b.prefs === 'object') { const p = {}; for (const k of ['mail', 'chat', 'weekly']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k]; await q(`UPDATE users SET prefs = prefs || $2 WHERE id = $1`, [me.user, JSON.stringify(p)]); }
+      if (b.prefs && typeof b.prefs === 'object') { const p = {}; for (const k of ['mail', 'chat', 'weekly', 'tour_me', 'tour_co']) if (typeof b.prefs[k] === 'boolean') p[k] = b.prefs[k]; await q(`UPDATE users SET prefs = prefs || $2 WHERE id = $1`, [me.user, JSON.stringify(p)]); }
       if (b.boxes && typeof b.boxes === 'object') {      /* how this person arranged a dashboard */
         const row = k => [...new Set([].concat(b.boxes[k] || []).filter(x => typeof x === 'string' && /^[a-z]{2,12}$/.test(x)))].slice(0, 20), side = b.boxes.side === 'co' ? 'co' : 'me';
         await q(`UPDATE users SET prefs = prefs || $2 WHERE id = $1`, [me.user, JSON.stringify({ [`boxes_${side}`]: b.boxes.reset ? null : { main: row('main'), aside: row('aside'), off: row('off') } })]);

@@ -1,6 +1,6 @@
-/* The two dashboards and the calendar. Each person chooses which boxes to see; the choice stays on this device.
+/* The two dashboards and the calendar. Each person chooses which boxes to see and where; the choice is saved with the account.
    The company's side shows confirmed skills, goals and certificates. Never the coach, a streak or a proof that was not confirmed. */
-import { S, D, t, L, H, esc, icon, quote, many, day0, plus, iso, at, gap, date, me, mine, skills, skill, team, person, lvl, able, risks, own, openGoals, mainGoal, proofsOf, forMe, left, first, call, stairs, only, face, goalState, chip, daysLeft, head, btn, dot } from './core.js';
+import { S, D, t, L, H, esc, icon, quote, many, day0, plus, iso, at, gap, date, me, mine, skills, skill, team, person, lvl, able, risks, own, openGoals, mainGoal, proofsOf, forMe, left, first, call, stairs, only, face, named, goalState, chip, daysLeft, head, btn, dot } from './core.js';
 import { weekTask, streak, sendBtn } from './me.js';
 import { steps } from './co.js';
 
@@ -83,7 +83,7 @@ const CO_ = {
   latest: { name: ['Τελευταίες επιβεβαιώσεις', 'Latest confirmations'], big: 1, draw() { const l = D().proofs.filter(p => p.state === 'ok').sort((a, b) => at(b.seen) - at(a.seen)).slice(0, 5); return box('latest', t('Τελευταίες επιβεβαιώσεις', 'Latest confirmations'), l.length ? `<ul class="list">${l.map(p => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div class="say">${face(person(p.who))}<p><button type="button" class="inline" data-do="dialog" data-v="why" data-who="${p.who}" data-s="${p.s}">${esc(person(p.who).name)}, ${H(skill(p.s).name)}</button><br><span class="mut">${t('Επίπεδο', 'Level')} ${p.n}. ${t('Επιβεβαίωση', 'Confirmed by')}: ${esc(p.byName)}</span></p></div><span class="mut small">${date(p.seen)}</span></li>`).join('')}</ul>` : none(t('Καμία ακόμη.', 'None yet.')), go('/app/confirm', t('Όλες', 'All'))); } },
   calendar: { name: ['Ημερολόγιο', 'Calendar'], draw: () => small(true) },
   team: { name: ['Στόχοι της ομάδας', 'Team goals'], draw: () => teamGoals(true) },
-  certs: { name: ['Πιστοποιητικά που λήγουν', 'Certificates about to expire'], draw() { const l = D().certs.filter(c => !person(c.who).gone && left(c) <= 60).sort((a, b) => left(a) - left(b)).slice(0, 5); return box('certs', t('Πιστοποιητικά που λήγουν', 'Certificates about to expire'), l.length ? `<ul class="list">${l.map(c => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><p><b>${esc(person(c.who).name)}</b><br><span class="mut">${esc(c.name)}</span></p>${daysLeft(c)}</li>`).join('')}</ul>` : none(t('Τίποτα δεν λήγει μέσα σε 60 ημέρες.', 'Nothing expires within 60 days.')), go('/app/certificates', t('Όλα', 'All'))); } },
+  certs: { name: ['Πιστοποιητικά που λήγουν', 'Certificates about to expire'], draw() { const l = D().certs.filter(c => !person(c.who).gone && left(c) <= 60).sort((a, b) => left(a) - left(b)).slice(0, 5); return box('certs', t('Πιστοποιητικά που λήγουν', 'Certificates about to expire'), l.length ? `<ul class="list">${l.map(c => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><p><b>${named(person(c.who))}</b><br><span class="mut">${esc(c.name)}</span></p>${daysLeft(c)}</li>`).join('')}</ul>` : none(t('Τίποτα δεν λήγει μέσα σε 60 ημέρες.', 'Nothing expires within 60 days.')), go('/app/certificates', t('Όλα', 'All'))); } },
 };
 
 /* ---------- which boxes this person wants, and where. Saved with the account, so it is the same on every device ---------- */

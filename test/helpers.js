@@ -3,7 +3,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 
-const PORT = 3900 + (process.pid % 90), OUT = PORT + 1000;
+const PORT = 20000 + 2 * crypto.randomInt(6000), OUT = PORT + 1;   /* below the ports that the system hands out by itself */
 Object.assign(process.env, {
   PORT: String(PORT), APP_URL: `http://localhost:${PORT}`, DATABASE_URL: process.env.TEST_DATABASE_URL || '', DATA_DIR: 'memory://', SECRET_KEY: 'test-secret-that-is-long-enough', QUIET: '1', JOBS: '0', TEST_HOSTS: '1',
   OPERATOR_EMAILS: 'boss@liveskill.test', LEGAL_EMAIL: 'hello@liveskill.test', RESEND_API_KEY: 're_test', MAIL_FROM: 'LiveSkill <hello@liveskill.test>', RESEND_URL: `http://localhost:${OUT}/resend`,

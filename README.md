@@ -76,7 +76,7 @@ Supabase's free plan makes no automatic copies; its paid plan does. Each company
 | `server.js` | Starts everything |
 | `src/` | The server: accounts, company, proofs, coach, messages, Slack, Teams, public and legal pages |
 | `src/migrations/` | The database. For a change later, add a file `002-….sql`; it runs once at the next start |
-| `public/js/` | The pages: `me.js` for employees, `co.js` for companies, `forms.js` for the dialogs, `gate.js` for signing in |
+| `public/js/` | The pages: `me.js` for employees, `co.js` for companies, `person.js` for one person, `import.js` for the Excel import, `tour.js` for the tour, `forms.js` for the dialogs, `gate.js` for signing in |
 | `public/js/content.js` | The ready skill lists, tasks and courses |
 | `test/` | The tests |
 
@@ -93,3 +93,22 @@ Payments. There is no price on the website, and a charge is agreed in writing wi
 `src/calendar.js` gives each person a private address (`/cal/....ics`) that Google Calendar, Outlook or Apple Calendar reads: open goals, team goals and certificate dates. Managers can also have one for the whole company. Only a fingerprint of the address is stored, and it stops when the person leaves, stops being a manager, or makes a new one.
 
 A recovery code (Account page) lets someone back in at `/recover` without email. It works once.
+
+## One person's page
+
+Every name on the company side opens `/app/person/<id>`: skills, open and finished goals, certificates, what was confirmed and by whom, and the jobs that stop when this person is away. It says at the bottom what the manager does not see. The employee can open the same page about themselves at `/app/seen`, "What your company sees". Both are drawn by `facts` in `public/js/person.js`, so they cannot differ.
+
+## Import from Excel
+
+`/app/import` brings in people, certificates and starting levels from a spreadsheet that the company already has (.xlsx or .csv).
+
+- `public/js/xlsx.js` reads the file in the browser. The file itself is never sent.
+- `public/js/columns.js` works out what each column holds and compares it with what LiveSkill already has. The manager can correct a column and untick a person before anything is saved. Columns such as tax numbers and birth dates are left out.
+- `src/import.js` saves the approved rows all together, or none of them if one is wrong. Uploading the same file twice changes nothing. A later expiry date renews the certificate with the same name; an earlier one is ignored. A level that was confirmed with a proof is never lowered.
+- `src/template.js` writes the file behind "Download the template". It already holds the company's team and skills.
+
+Limits: 300 people in a company, 5,000 rows, 15 MB. An old .xls or a file with a password has to be saved as .xlsx first.
+
+## The tour
+
+`public/js/tour.js` shows the main parts of a dashboard, one at a time. It opens by itself the first time and is remembered with the account. "Tour" on the Account page starts it again.

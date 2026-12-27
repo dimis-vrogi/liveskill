@@ -1,0 +1,54 @@
+/* The first-time tour. It points at parts of the real page, one at a time. It opens by itself once, and again whenever someone asks for it.
+   Each step names what it points at; a step whose part is not on the page is left out. */
+import { S, D, t, $, me, esc, first, call, btn, api } from './core.js';
+
+const name = () => esc(t(call(me().name), first(me().name)));
+const STEPS = {
+  co: () => [
+    { h: t(`Καλώς ήρθατε, ${name()}`, `Welcome, ${name()}`), p: t('Σε ένα λεπτό θα ξέρετε πού είναι τι.', 'In a minute you will know where everything is.') },
+    { at: '[data-w=start]', h: t('Ξεκινήστε από εδώ', 'Start here'), p: t('Τέσσερα βήματα με τη σειρά. Το καθένα ανοίγει τη σωστή σελίδα και τσεκάρεται μόνο του όταν γίνει.', 'Four steps, in order. Each one opens the right page and ticks itself when it is done.') },
+    { at: '.tally', not: '[data-w=start]', h: t('Η ομάδα σε τέσσερις αριθμούς', 'Your team in four numbers'), p: t('Κόκκινο σημαίνει ότι κάτι θέλει τη ματιά σας. Πατήστε έναν αριθμό για να δείτε ποιους αφορά.', 'Red means something needs a look. Press a number to see who it is about.') },
+    { at: '[data-w=cover]', h: t('Ποιες δουλειές καλύπτονται', 'Which jobs are covered'), p: t('Πόσοι κάνουν την καθεμία χωρίς βοήθεια και πόσους χρειάζεστε. Πατήστε μία για να δείτε ονόματα.', 'How many people can do each one alone, and how many you need. Press one to see names.') },
+    { at: '#nav', h: t('Όλες οι σελίδες', 'All the pages'), p: t('Εδώ είναι τα πιστοποιητικά με τις λήξεις τους, οι στόχοι και ο φάκελος για τον έλεγχο ISO.', 'Here are the certificates with their expiry dates, the goals, and the file for an ISO audit.') + (innerWidth < 980 ? t(' Σύρετε τη γραμμή για να τις δείτε όλες.', ' Swipe the bar to see them all.') : '') },
+    { at: '.bell summary', h: t('Τι θέλει προσοχή', 'What needs attention'), p: t('Όσα περιμένουν εσάς, σε ένα σημείο: αποδείξεις, στόχοι που πέρασαν και πιστοποιητικά που λήγουν.', 'Whatever waits for you, in one place: proofs, overdue goals and certificates about to expire.') },
+    { at: '.seg', h: t('Έχετε και δική σας σελίδα', 'You have your own page too'), p: t('Έχετε κι εσείς δεξιότητες και στόχους. Από εδώ περνάτε από τη σελίδα σας στην εταιρεία και πίσω.', 'You have skills and goals as well. Switch between your page and the company here.') },
+    { h: t('Τι δεν θα δείτε ποτέ', 'What you will never see'), p: t('Τη συνομιλία κάποιου με τον προπονητή, όσα δεν επιβεβαιώθηκαν, ούτε κατάταξη ανθρώπων. Πείτε το στην ομάδα σας: έτσι στέλνουν άφοβα.', 'Anyone’s conversation with the coach, proofs that were not confirmed, or a ranking of people. Tell your team: it makes them comfortable sending things.') },
+  ],
+  me: () => [
+    { h: t(`Καλώς ήρθες, ${name()}`, `Welcome, ${name()}`), p: t('Το LiveSkill κρατά όσα ξέρεις να κάνεις, με αποδείξεις. Σε ένα λεπτό θα δεις πώς.', 'LiveSkill keeps what you know how to do, with proof. In a minute you will see how.') },
+    { at: '[data-w=goal]', h: t('Ένας στόχος τη φορά', 'One goal at a time'), p: t('Διαλέγεις εσύ τι θέλεις να μάθεις. Μόλις το διαλέξεις, το βλέπει και η εταιρεία.', 'You choose what you want to learn. Once you pick it, your company sees it too.') },
+    { at: '.shorts > *', h: t('Στείλε μια απόδειξη', 'Send a proof'), p: t('Μια φωτογραφία από τη δουλειά, ένα έντυπο ή ένας σύνδεσμος. Την επιβεβαιώνει ένας συνάδελφος που το κάνει ήδη.', 'A photo from the job, a form or a link. A colleague who already does it confirms it.') },
+    { at: '[data-w=weeks]', h: t('Το λουκέτο σημαίνει «μόνο εσύ»', 'The lock means “only you”'), p: t('Ό,τι έχει λουκέτο δεν το βλέπει η εταιρεία, ούτε ο υπεύθυνός σου.', 'Your company and your manager never see what has a lock.') },
+    { at: '#nav a[href="/app/coach"]', h: t('Ο προπονητής σου', 'Your coach'), p: t('Προτείνει ασκήσεις και δωρεάν μαθήματα και γράφει κείμενο για το βιογραφικό και το LinkedIn σου.', 'It suggests practice and free courses, and writes text for your CV and LinkedIn.') },
+    { at: '#nav a[href="/app/skills"]', h: t('Το αρχείο είναι δικό σου', 'The record is yours'), p: t('Το κρατάς και όταν φύγεις από την εταιρεία. Εκεί θα βρεις και το κουμπί «Τι βλέπει η εταιρεία».', 'You keep it when you leave the company. There you also find the button “What your company sees”.') },
+  ],
+};
+
+let list = [], n = 0, side = 'me', dlg = null;
+/* what the bar and the menu cover at the top of the page */
+const cover = el => el.closest('.top, #nav') ? 0 : Math.max($('.top').getBoundingClientRect().bottom, innerWidth < 980 ? $('#nav').getBoundingClientRect().bottom : 0);
+const part = x => x.at ? $(x.at) : null, seen = el => { const r = el?.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0; };
+function place() {
+  if (!dlg?.open) return; const el = part(list[n]), spot = $('.spot', dlg), tip = $('.tip', dlg), W = innerWidth, H = innerHeight, w = tip.offsetWidth, h = tip.offsetHeight, m = 12;
+  if (!el) { spot.style.cssText = `left:${W / 2}px;top:${H / 2}px;width:0;height:0;box-shadow:0 0 0 200vmax #0b0628c7`; tip.style.cssText = `left:${(W - w) / 2}px;top:${Math.max(m, (H - h) / 2)}px`; return; }
+  const r = el.getBoundingClientRect(), x1 = Math.max(4, r.left - 6), y1 = Math.max(4, cover(el) + 4, r.top - 6), x2 = Math.min(W - 4, r.right + 6), y2 = Math.min(H - 4, r.bottom + 6); spot.style.cssText = `left:${x1}px;top:${y1}px;width:${x2 - x1}px;height:${y2 - y1}px`;
+  const mid = Math.min(Math.max(m, x1 + (x2 - x1 - w) / 2), W - w - m), up = Math.min(Math.max(m, y1), H - h - m);
+  const [left, top] = y2 + h + 2 * m <= H ? [mid, y2 + m] : y1 - h - 2 * m >= 0 ? [mid, y1 - h - m] : x2 + w + 2 * m <= W ? [x2 + m, up] : x1 - w - 2 * m >= 0 ? [x1 - w - m, up] : [mid, H - h - m];
+  tip.style.cssText = `left:${left}px;top:${top}px`;
+}
+function show() {
+  const x = list[n], last = n === list.length - 1, go = !D().co.sandbox && side === 'co' ? ['/app/skill-list', t('Πάμε στο πρώτο βήμα', 'Go to the first step')] : side === 'me' && !me().gone ? ['/app/goals', t('Διάλεξε στόχο', 'Pick a goal')] : null;
+  dlg.innerHTML = `<div class="spot"></div><div class="tip"><p class="small mut">${n + 1} ${t('από', 'of')} ${list.length}</p><h2 id="tt">${x.h}</h2><p>${x.p}</p><div class="row">${last ? `${go ? `<a class="btn small" href="${go[0]}" data-do="tourgo" data-v="${go[0]}">${go[1]}</a>` : ''}${btn(t('Τέλος', 'Finish'), 'tourend', '', go ? 'line small' : 'small')}` : btn(n ? t('Επόμενο', 'Next') : t('Πάμε', 'Show me'), 'tournext', '', 'small')}${n && !last ? btn(t('Πίσω', 'Back'), 'tourback', '', 'line small') : ''}${last ? '' : `<button type="button" class="link" data-do="tourend">${t('Παράλειψη', 'Skip')}</button>`}</div></div>`;
+  if (!dlg.open) dlg.showModal(); const el = part(x), tall = el && (innerHeight - el.offsetHeight) / 2 < $('.tip', dlg).offsetHeight + 30;      /* no room for the card under a part in the middle */
+  el?.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'center', behavior: 'instant' }); if (tall) scrollBy({ top: -cover(el) - 14, behavior: 'instant' }); place(); $('.tip .btn', dlg)?.focus({ preventScroll: true });
+}
+export function startTour(s) {
+  side = s; list = STEPS[s]().filter(x => (!x.at || seen(part(x))) && !(x.not && $(x.not))); n = 0;
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'tour'; dlg.setAttribute('aria-labelledby', 'tt'); document.body.append(dlg); addEventListener('resize', place); addEventListener('scroll', place, { passive: true }); dlg.addEventListener('close', () => { scrollTo(0, 0); keep(); }); }
+  show();
+}
+/* remembered with the account, so it does not come back on another device */
+function keep() { const k = `tour_${side}`; if (me().prefs?.[k]) return; (S.D.me.prefs ??= {})[k] = true; api('me', { prefs: { [k]: true } }).catch(() => {}); }
+export const step = by => { n = Math.min(Math.max(0, n + by), list.length - 1); show(); };
+export const endTour = () => dlg?.close();
+export const touring = () => !!dlg?.open;

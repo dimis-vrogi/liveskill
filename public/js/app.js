@@ -3,6 +3,9 @@ import { S, D, $, $$, t, L, H, esc, icon, many, me, mine, skill, person, team, f
 import { ME } from './me.js';
 import { CO, paper, file, csv, summary, periods, history, fillBar } from './co.js';
 import { DASH, bell } from './dash.js';
+import { personPage, seenPage } from './person.js';
+import { importPage, takeFile, change, heading, sample, send } from './import.js';
+import { startTour, step, endTour, touring } from './tour.js';
 import { GATE, ready } from './gate.js';
 import { answer, showThread, loadThread, askLive, say, canLive, about } from './coach.js';
 import { openDialog, closeDialog, radio, proofKind, proofLevel, goalHint, teamHint, shot, shrink, found, pageList } from './forms.js';
@@ -15,18 +18,21 @@ const PAGES = {
   team: { side: 'co', icon: 'team', name: ['Ομάδα', 'Team'] }, confirm: { side: 'co', icon: 'tick', name: ['Επιβεβαιώσεις', 'Confirmations'] }, 'team-goals': { side: 'co', icon: 'flag', name: ['Στόχοι', 'Goals'] },
   certificates: { side: 'co', icon: 'card', name: ['Πιστοποιητικά', 'Certificates'] }, audit: { side: 'co', icon: 'file', name: ['Φάκελος ελέγχου', 'Audit file'] }, 'skill-list': { side: 'co', icon: 'tune', name: ['Λίστα δεξιοτήτων', 'Skill list'] },
   people: { side: 'co', icon: 'people', name: ['Άτομα', 'People'] }, settings: { side: 'co', icon: 'gear', name: ['Ρυθμίσεις', 'Settings'] },
+  person: { side: 'co', icon: 'me', name: ['Εργαζόμενος', 'Employee'], quiet: 1, up: 'people' }, import: { side: 'co', icon: 'sheet', name: ['Εισαγωγή από Excel', 'Import from Excel'], quiet: 1, up: 'people' },
+  seen: { side: 'me', icon: 'eye', name: ['Τι βλέπει η εταιρεία', 'What your company sees'], quiet: 1, up: 'skills' },
   summary: { side: 'me', icon: 'line', name: ['Σύνοψη εξαμήνου', 'Six-month summary'], quiet: 1 }, admin: { side: 'me', icon: 'team', name: ['Χρήση', 'Use'], quiet: 1 },
 };
-pageList.get = () => S.D?.co ? Object.entries(PAGES).filter(([k, v]) => k !== 'admin' && (v.side === 'me' ? !me().gone || GONE.includes(k) : me().manager)).map(([k, v]) => ({ href: '/app/' + k, icon: v.icon, name: v.name, where: v.side === 'co' ? t('Εταιρεία', 'Company') : t('Η σελίδα μου', 'My page') })) : [];
+pageList.get = () => S.D?.co ? Object.entries(PAGES).filter(([k, v]) => !['admin', 'person'].includes(k) && (v.side === 'me' ? !me().gone || GONE.includes(k) : me().manager)).map(([k, v]) => ({ href: '/app/' + k, icon: v.icon, name: v.name, where: v.side === 'co' ? t('Εταιρεία', 'Company') : t('Η σελίδα μου', 'My page') })) : [];
 const GONE = ['skills', 'progress', 'coach', 'certs', 'summary', 'account'];
 
 /* ---------- where are we? ---------- */
 const parts = () => location.pathname.split('/').filter(Boolean);
 function route() {
-  const [a, b] = parts(); if (GATE[a]) return { gate: a, token: b };
+  const [a, b, id] = parts(); if (GATE[a]) return { gate: a, token: b };
   const boss = me().manager, sum = new URLSearchParams(location.search).get('member'), home = !D().co ? 'account' : me().gone ? 'skills' : boss ? 'home' : 'today'; let v = PAGES[b] ? b : home;
   if (v === 'admin' && !me().operator) v = home; if (PAGES[v].side === 'co' && !boss) v = home; if (!D().co && !['account', 'admin'].includes(v)) v = 'account'; if (me().gone && !GONE.includes(v) && v !== 'admin') v = 'skills';
-  return { view: v, side: v === 'summary' ? (boss && sum && sum !== mine() ? 'co' : 'me') : PAGES[v].side, sum };
+  if (v === 'person' && !D().people.some(p => p.id === id)) { history_('/app/people', true); v = 'people'; }
+  return { view: v, id, side: v === 'summary' ? (boss && sum && sum !== mine() ? 'co' : 'me') : PAGES[v].side, sum };
 }
 export function go(path, replace) { history_(path, replace); draw(); $('#view').focus({ preventScroll: true }); }
 function history_(path, replace) { if (location.pathname + location.search !== path) window.history[replace ? 'replaceState' : 'pushState'](null, '', path); }
@@ -49,7 +55,7 @@ function bar(side) {
 /* the yellow line on top: a trial team, or an email that is not confirmed yet */
 function notice(r) {
   const c = D().co; if (!c) return '';
-  if (c.sandbox) return `<div class="bar-note no-print"><label for="as" style="margin:0">${t('Δοκιμή με φανταστική ομάδα. Βλέπετε ως', 'A trial with an invented team. You are viewing as')}</label><select id="as">${team().map(p => `<option value="${p.id}" ${p.id === mine() ? 'selected' : ''}>${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}</select><span class="grow"></span><a class="btn small" href="/signup" data-out>${t('Φτιάξτε τη δική σας εταιρεία', 'Create your own company')}</a></div>`;
+  if (c.sandbox) return `<div class="bar-note no-print"><label for="as" style="margin:0">${t('Δοκιμή με φανταστική ομάδα. Βλέπετε ως', 'A trial with an invented team. You are viewing as')}</label><select id="as">${team().map(p => `<option value="${p.id}" ${p.id === mine() ? 'selected' : ''}>${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}</select><span class="grow"></span><button type="button" class="btn line small" data-do="tour">${t('Ξενάγηση', 'Tour')}</button><a class="btn small" href="/signup" data-out>${t('Φτιάξτε τη δική σας εταιρεία', 'Create your own company')}</a></div>`;
   if (!c.active && me().manager && r.view !== 'account') return `<div class="bar-note no-print"><span class="grow">${t('Ο λογαριασμός σας είναι έτοιμος. Προσαρμόστε τη λίστα δεξιοτήτων και δείτε τις σελίδες. Άτομα προσθέτετε μόλις ενεργοποιήσουμε την εταιρεία σας.', 'Your account is ready. Adjust the skill list and look around. You can add people as soon as we activate your company.')}</span>${me().owner ? `<form id="factivate" class="copy"><input type="text" id="acode" aria-label="${t('Κωδικός πρόσκλησης', 'Invitation code')}" placeholder="${t('Κωδικός πρόσκλησης', 'Invitation code')}" autocomplete="off"><button class="btn small" id="go">${t('Ενεργοποίηση', 'Activate')}</button></form>` : ''}</div>`;
   if (D().on.mail && me().email && !me().verified && r.view !== 'account') return `<div class="bar-note no-print"><span class="grow">${t(`Επιβεβαιώστε το email σας: ${esc(me().email)}. Μέχρι τότε δεν στέλνουμε προσκλήσεις και υπενθυμίσεις με email.`, `Confirm your email: ${esc(me().email)}. Until then we don’t send invitations and reminders by email.`)}</span><button type="button" class="btn small" data-do="verifyagain">${t('Στείλτε ξανά τον σύνδεσμο', 'Send the link again')}</button></div>`;
   return '';
@@ -65,25 +71,30 @@ function draw(stay) {
     if (g.then && S.ran !== location.pathname) { S.ran = location.pathname; g.then(r.token).then(again => again && draw(true)); } return;
   }
   const { view, side } = r, badge = { confirm: forMe().length }; S.view = view; S.side = side; if (!PAGES[view].quiet) S.last = { ...S.last, [side]: view };
-  if (view !== 'team') S.fill = null; if (view !== 'audit') S.hist = null; if (view === 'skill-list' && !S.checked) { S.checked = true; remember('checked ' + D().co.since, '1'); }
+  if (view !== 'team') S.fill = null; if (view !== 'audit') S.hist = null; if (view !== 'import' && S.imp?.done) S.imp = null; if (S.seen !== location.pathname) { S.seen = location.pathname; S.more = false; } if (view === 'skill-list' && !S.checked) { S.checked = true; remember('checked ' + D().co.since, '1'); }
   if (view === 'audit') { const p = new URLSearchParams(location.search).get('person'); if (p) { S.audit = p; history_('/app/audit', true); } }
   if (view === 'summary') { const p = periods()[0], m = r.sum && me().manager ? r.sum : mine(); if (!S.sum || S.sum.member !== m) S.sum = { member: m, from: p.from, to: p.to }; }
-  document.body.dataset.side = side; document.title = `${L(PAGES[view].name)}, LiveSkill`; bar(side);
+  document.body.dataset.side = side; document.title = `${view === 'person' ? person(r.id).name : L(PAGES[view].name)}, LiveSkill`; bar(side);
   $('#nav').setAttribute('aria-label', t('Σελίδες', 'Pages'));
-  $('#nav').innerHTML = `<a class="brand" href="/app" aria-label="LiveSkill"><img src="/img/mark.svg" width="36" height="36" alt=""><b>LiveSkill</b></a>` + Object.entries(PAGES).filter(([k, v]) => D().co && v.side === side && !v.quiet && (!me().gone || GONE.includes(k))).map(([k, v]) => `<a href="/app/${k}" ${k === view ? 'aria-current="page"' : ''}>${icon(v.icon)}${H(v.name)}${badge[k] ? `<b>${badge[k]}</b>` : ''}</a>`).join('') + (D().co ? `<small>${esc(me().name)}<br>${esc(side === 'co' || !me().title ? D().co.name : me().title)}</small>` : '');
-  $('#view').innerHTML = notice(r) + (view === 'summary' ? `<div class="sheet">${summary()}</div>` : (DASH[view] ? DASH[view]() : `<div class="sheet">${(side === 'co' ? CO[view] : ME[view] || CO[view])()}</div>`));
+  $('#nav').innerHTML = `<a class="brand" href="/app" aria-label="LiveSkill"><img src="/img/mark.svg" width="36" height="36" alt=""><b>LiveSkill</b></a>` + Object.entries(PAGES).filter(([k, v]) => D().co && v.side === side && !v.quiet && (!me().gone || GONE.includes(k))).map(([k, v]) => `<a href="/app/${k}" ${k === view || k === PAGES[view].up ? 'aria-current="page"' : ''}>${icon(v.icon)}${H(v.name)}${badge[k] ? `<b>${badge[k]}</b>` : ''}</a>`).join('') + (D().co ? `<small>${esc(me().name)}<br>${esc(side === 'co' || !me().title ? D().co.name : me().title)}</small>` : '');
+  $('#view').innerHTML = notice(r) + (view === 'summary' ? `<div class="sheet">${summary()}</div>` : (DASH[view] ? DASH[view]() : view === 'person' ? personPage(r.id) : view === 'seen' ? seenPage() : view === 'import' ? importPage() : `<div class="sheet">${(side === 'co' ? CO[view] : ME[view] || CO[view])()}</div>`));
   if (view === 'coach') { showThread(); loadThread(); } if (view === 'account') phoneBox(); if (view === 'summary' && !S.sum.data) loadSummary(); if (view === 'admin' && !S.admin) api('admin').then(a => { S.admin = a; draw(true); }).catch(fail);
   if (view === 'account' && new URLSearchParams(location.search).get('google') === 'on') { history_('/app/account', true); toast(t('Το Google συνδέθηκε.', 'Google is connected.')); }
   if (view === 'settings') { const s = new URLSearchParams(location.search).get('slack'); if (s) { history_('/app/settings', true); toast({ yes: t('Το Slack συνδέθηκε.', 'Slack is connected.'), no: t('Το Slack δεν συνδέθηκε. Δοκιμάστε ξανά.', 'Slack was not connected. Try again.'), taken: t('Αυτό το Slack το χρησιμοποιεί ήδη άλλη εταιρεία.', 'Another company already uses this Slack.') }[s] || ''); } }
-  $('#nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('#nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); firstTour();
   if (stay) { scrollTo(0, y); if ($('.scroll')) $('.scroll').scrollLeft = x; if (now && !$('#dlg').open) $('#' + CSS.escape(now))?.focus({ preventScroll: true }); } else scrollTo(0, 0);
+}
+/* once, on the first dashboard someone sees. The trial has a button for it instead. */
+function firstTour() {
+  const side = S.view === 'home' ? 'co' : S.view === 'today' && !me().manager ? 'me' : ''; if (!side || S.toured || D().co.sandbox || me().prefs?.[`tour_${side}`]) return;
+  S.toured = true; setTimeout(() => { if (['home', 'today'].includes(S.view) && !$('#dlg').open) startTour(side); }, 500);
 }
 async function loadSummary() { const s = S.sum; try { s.data = await api(`summary?member=${s.member}&from=${s.from}&to=${s.to}`); if (S.sum === s && S.view === 'summary') draw(true); } catch (e) { fail(e); } }
 
 /* ---------- talking to the server ---------- */
 async function reload() {
   const d = await api('state'), other = S.D && (S.D.me.member !== d.me.member || S.D.me.user !== d.me.user);
-  if (other) Object.assign(S, { thread: [], past: undefined, about: null, sum: null, hist: null, fill: null, more: false }); if (S.sum) S.sum = { ...S.sum, data: null };
+  if (other) Object.assign(S, { thread: [], past: undefined, about: null, sum: null, hist: null, fill: null, more: false, imp: null }); if (S.sum) S.sum = { ...S.sum, data: null };
   S.D = { skills: [], people: [], lev: {}, start: {}, can: {}, proofs: [], goals: [], teamGoals: [], certs: [], badges: [], asks: [], count: {}, ...d }; S.lang = d.me.lang; S.checked = !!(d.co && remember('checked ' + d.co.since)); remember('lang', S.lang); S.at = Date.now();
 }
 function fail(e) { if (e.code === 'signin') { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; return; } toast(e.message); }
@@ -95,7 +106,7 @@ async function act(path, data, msg, { keep, box = '#de', button = '#go', then } 
   finally { const c = $(button); if (c && c === b) { c.disabled = false; c.innerHTML = was; } }
 }
 addEventListener('visibilitychange', async () => {
-  if (document.hidden || !S.D || Date.now() - S.at < 30000 || S.fill || $('#dlg').open || GATE[parts()[0]]) return;
+  if (document.hidden || !S.D || Date.now() - S.at < 30000 || S.fill || $('#dlg').open || touring() || GATE[parts()[0]]) return;
   if ($$('#view input,#view textarea').some(x => !['checkbox', 'radio'].includes(x.type) && x.value !== x.defaultValue)) return;
   try { await reload(); draw(true); } catch (e) { if (e.code === 'signin') fail(e); }
 });
@@ -117,6 +128,9 @@ const DO = {
 
   /* employee */
   when: d => { S.pastDates = !!d.v; draw(true); }, month: d => { S.month = +d.v ? (S.month || 0) + +d.v : 0; draw(true); }, allboxes: () => act('me', { boxes: { side: S.side, reset: true } }),
+  tour: d => { const v = d.v || S.side; go(v === 'co' ? '/app/home' : '/app/today'); closeDialog(); startTour(v); }, tournext: () => step(1), tourback: () => step(-1), tourend: endTour, tourgo: d => { endTour(); go(d.v); },
+  impsample: () => { sample(); draw(); }, impclear: () => { S.imp = null; draw(); }, impall: () => { S.imp.all = true; draw(true); },
+  impsave: async (d, b) => { b.disabled = true; try { const done = await send(); S.imp = { done }; await reload(); S.imp = { done }; draw(); } catch (e) { if (e.code === 'signin') return fail(e); b.disabled = false; $('#imperr').textContent = e.message; } },
   boxup: (d, b) => shift(b, -1), boxdown: (d, b) => shift(b, 1),
   feed: async (d, b) => { b.disabled = true; try { const { url } = await api('calendar', { side: d.side }); await reload(); openDialog('feed', { side: d.side, url }); } catch (e) { $('#de').textContent = e.message; b.disabled = false; } },
   feedoff: d => act('calendar', { side: d.side, off: true }, t('Ο σύνδεσμος έκλεισε.', 'The link is off.')),
@@ -203,7 +217,16 @@ document.addEventListener('change', async e => {
     if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) { if (f.size > 8e6) { $('#de').textContent = t('Το PDF είναι πάνω από 8 MB.', 'The PDF is over 8 MB.'); return; } shot.file = f; $('#pv').innerHTML = `<span class="doc">${icon('file')}${esc(f.name)}</span>`; return; }
     try { shot.file = await shrink(f); $('#pv').innerHTML = `<img class="pic" src="${URL.createObjectURL(shot.file)}" alt="${t('Η φωτογραφία που διάλεξες', 'The photo you chose')}">`; } catch { shot.file = null; $('#pv').innerHTML = ''; $('#de').textContent = t('Αυτή η εικόνα δεν ανοίγει. Δοκίμασε JPG ή PNG.', 'This picture won’t open. Try JPG or PNG.'); }
   }
+  if (x.id === 'impfile' && x.files[0]) bringIn(x.files[0]);
+  if (x.dataset.map) { const [i, j] = x.dataset.map.split(' ').map(Number); change(i, j, x.value); draw(true); }
+  if (x.dataset.head) { heading(+x.dataset.head, +x.value); draw(true); } if (x.dataset.sheet) { S.imp.sheets[+x.dataset.sheet].on = x.checked; S.imp.ask = true; draw(true); }
+  if (x.dataset.imp) { S.imp.off[x.checked ? 'delete' : 'add'](x.dataset.imp); draw(true); }
   if (x.dataset.edit) { const s = skill(x.dataset.id), need = x.dataset.edit === 'need', v = need ? Math.min(20, Math.max(1, Math.round(+x.value) || s.need)) : x.value.trim(); if (v && v !== (need ? s.need : L(s.name))) act(`skills/${s.id}`, { [x.dataset.edit]: v }, t('Η λίστα άλλαξε.', 'The list changed.')); else draw(true); }
+});
+/* a spreadsheet, chosen or dropped */
+async function bringIn(f) { const p = takeFile(f); draw(); await p; if (S.view === 'import') draw(); }
+for (const kind of ['dragover', 'dragleave', 'drop']) document.addEventListener(kind, e => {
+  if (S.view !== 'import' || !$('#drop')) return; e.preventDefault(); const on = kind === 'dragover' && !!e.target.closest?.('#drop, #view'); $('#drop').classList.toggle('over', on); if (kind === 'drop' && e.dataTransfer?.files[0]) bringIn(e.dataTransfer.files[0]);
 });
 const linkName = u => { try { const x = new URL(u.trim()), g = x.pathname.match(/\/(pull|issues)\/(\d+)/), j = x.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i) || x.search.match(/selectedIssue=([A-Z][A-Z0-9_]*-\d+)/i); return !/^https?:$/.test(x.protocol) ? '' : /(^|\.)github\.com$/.test(x.hostname) && g ? `GitHub, ${g[1] === 'pull' ? 'PR' : 'issue'} ${g[2]}` : j ? `Jira, ${j[1].toUpperCase()}` : x.hostname; } catch { return ''; } };
 document.addEventListener('input', e => { if (e.target.id === 'fq') found(e.target.value); if (e.target.id === 'pu') { const n = linkName(e.target.value); $('#pw').textContent = n ? `${t('Αναγνωρίστηκε', 'Recognised')}: ${n}` : $('#pw').dataset.hint; } });
@@ -243,6 +266,7 @@ const FORM = {
   fsignup: f => gate(f.dataset.more ? 'companies' : 'signup', { company: val('company'), type: $('input[name=type]:checked').value, name: val('name'), title: val('title'), login: val('login'), password: $('#password')?.value, agree: $('#ok1')?.checked, code: val('code'), lang: S.lang }, () => { location.href = '/app/home'; }),
   finvite: f => { const m = f.querySelector('input').value.trim().match(/\/join\/([\w-]{20,})/); if (m) go(`/join/${m[1]}`); else $('#ge3').textContent = t('Αυτό δεν μοιάζει με πρόσκληση. Ο σύνδεσμος έχει μέσα του τη λέξη «join».', 'This does not look like an invitation. The link has the word “join” in it.'); },
   factivate: () => act('activate', { code: val('acode') }, t('Η εταιρεία σας ενεργοποιήθηκε. Προσθέστε τα άτομα.', 'Your company is active. Add your people.')),
+  flevels: f => { const levels = {}; for (const x of $$('#flevels input:checked')) if (x.value !== x.dataset.was) levels[x.name.slice(2)] = x.value === '' ? null : +x.value; if (!Object.keys(levels).length) return closeDialog(); act(`people/${f.dataset.id}/levels`, { levels }, t('Τα επίπεδα αποθηκεύτηκαν.', 'The levels were saved.')); },
   fboxes: () => { const col = k => $$(`#fboxes [data-col=${k}] li`).map(x => x.dataset.id); act('me', { boxes: { side: S.side, main: col('main'), aside: col('aside'), off: $$('#fboxes input:not(:checked)').map(x => x.value) } }); },
   fforgot: () => gate('forgot', { login: val('login') }, () => { $('#fforgot').innerHTML = `<p class="mine">${t('Αν υπάρχει λογαριασμός με αυτό το email, ο σύνδεσμος είναι ήδη καθ’ οδόν. Κοιτάξτε και στα ανεπιθύμητα.', 'If there is an account with this email, the link is on its way. Check your spam folder too.')}</p>`; }),
   freset: () => gate('reset', { token: parts()[1], password: $('#password').value }, () => { location.href = '/app'; }),
