@@ -2,7 +2,7 @@
    There is no page and no server in here, so the tests can check it on its own. Everything it says is ['ελληνικά', 'English']. */
 import { flat, bare, contact } from './words.js';
 import { LEVELS } from './content.js';
-import { fromSerial } from './xlsx.js';
+import { fromSerial, ROWS } from './xlsx.js';
 
 /* ---------- dates, the ways people write them ---------- */
 const MONTHS = ['ιαν|jan', 'φεβ|feb', 'μαρ|mar', 'απρ|apr', 'μαι|μαη|may', 'ιουν|jun', 'ιουλ|jul', 'αυγ|aug', 'σεπ|sep', 'οκτ|oct', 'νοε|nov', 'δεκ|dec'].map(x => new RegExp(`^(${x})`));
@@ -99,6 +99,7 @@ export function collect(sheets, now) {
 
   for (const sh of sheets) {
     const use = u => sh.cols.filter(k => k.use === u), one = u => use(u)[0], nameCol = one('name'), last = one('last'), first = one('first'); if (!nameCol && !last) continue;
+    if (sh.rows.over) { const el = ROWS.toLocaleString('el-GR'), en = ROWS.toLocaleString('en-GB'); notes.push({ sheet: sh.name, row: 0, text: [`Το φύλλο${sh.name ? ` «${sh.name}»` : ''} είναι πολύ μεγάλο. Διαβάσαμε τις πρώτες ${el} σειρές.`, `The sheet${sh.name ? ` “${sh.name}”` : ''} is very long. We read the first ${en} rows.`] }); }
     const groups = []; for (const k of sh.cols) { if (k.use === 'cert') groups.push({ cert: k }); else if (['issued', 'expires', 'kept'].includes(k.use) && groups.length) groups.at(-1)[k.use] ??= k; else if (['issued', 'expires', 'kept'].includes(k.use)) (sh.early ??= []).push(k); }
     if (groups[0]) for (const k of sh.early || []) groups[0][k.use] ??= k; delete sh.early;
     const grid = sh.cols.filter(k => k.use === 'until' || k.use === 'since'), lev = sh.cols.filter(k => k.use.startsWith('skill:') || k.use === 'new'), odd = {}; let before = null;

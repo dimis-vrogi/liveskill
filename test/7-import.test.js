@@ -65,6 +65,10 @@ test('no headings, two sheets, and the same name twice', async () => {
   const two = await understand(book({ 'Άτομα': [['Name', 'Email'], ['Maria Pappa', 'a@x.test'], ['Maria Pappa', 'b@x.test'], ['Nick Geo', '']], 'Levels': [['Employee', 'Fault finding'], ['Geo Nick', 'Με βοήθεια'], ['Nobody Else', '3 Το διδάσκει'], ['Maria Pappa', '1,5']] })); assert.deepEqual(two.people.map(p => [p.name, p.email, p.levels]), [['Maria Pappa', 'a@x.test', {}], ['Maria Pappa', 'b@x.test', {}], ['Nick Geo', '', { fault: 1 }], ['Nobody Else', '', { fault: 3 }]]);
   const lost = (await readBook(book({ A: [['Κωδικός', 'Ποιος'], ['17', 'Μαρία Παππά'], [18, 'Νίκος Γεωργίου']] }))).sheets[0]; assert.equal(guess(lost.rows, HAVE).sure, false); assert.equal(guess(lost.rows, HAVE).cols.find(k => k.use === 'name').title, 'Ποιος'); assert.equal(guess(lost.rows, HAVE, -1).head, -1);
 });
+test('a very long list says that it was cut', async () => {
+  const rows = n => [['Όνομα', 'Email'], ...Array.from({ length: n }, (_, i) => [`Άτομο Νούμερο${i}`, ''])], cut = r => r.notes.filter(x => /5\.000/.test(x.text[0]) && /5,000/.test(x.text[1])).length;
+  for (const [n, want] of [[4999, 0], [5000, 1]]) { const a = await understand(book({ A: rows(n) })), b = await understand(Buffer.from(rows(n).map(r => r.join(';')).join('\r\n') + '\r\n')); assert.deepEqual([a.people.length, cut(a), b.people.length, cut(b)], [4999, want, 4999, want]); }
+});
 
 /* ---------- saving ---------- */
 const sign = async (login, x = {}) => { const b = new Browser(), r = await b.post('signup', { company: 'Α.Ε. ' + login, type: 'con', name: 'Άννα Ζήση', login, password: PASS, agree: true, code: 'pilot', ...x }); assert.equal(r.status, 200); return b; };

@@ -1,7 +1,8 @@
 /* Reads an Excel file (.xlsx) or a list saved as .csv. Everything happens on this computer: the file itself is never sent.
    Gives { sheets: [{ name, rows }] }. A row is a list of cells: null, or { t: the text, n: the number, d: 'YYYY-MM-DD' }.
+   rows.over is set when the sheet was longer than what is read here.
    It uses only what browsers and Node already have, so the tests can run it too. */
-const ROWS = 5000, COLS = 200, MOST = 80e6;
+export const ROWS = 5000; const COLS = 200, MOST = 80e6;
 export class BadFile extends Error { constructor(code) { super(code); this.code = code; } }
 const tidy = x => String(x).replace(/_x([0-9A-Fa-f]{4})_/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/[\s\u00a0\u200b\ufeff]+/g, ' ').trim();
 const text = x => { const t = tidy(x); return t ? { t } : null; };
@@ -64,7 +65,7 @@ export const shown = d => d.split('-').reverse().map(Number).join('/');
 const column = ref => { let n = 0; for (const ch of ref) { const k = ch.charCodeAt(0) & 95; if (k < 65 || k > 90) break; n = n * 26 + k - 64; } return n - 1; };
 
 function sheetRows(xml, texts, dated, mac) {
-  const rows = [], joined = []; let row = null, c = -1, kind = '', style = 0, val = '', on = false, skip = false;
+  const rows = [], joined = []; let row = null, far = false, c = -1, kind = '', style = 0, val = '', on = false, skip = false;
   const cell = () => {
     if (kind === 's') return text(texts[+val] ?? ''); if (kind === 'inlineStr' || kind === 'str') return text(val); if (kind === 'e' || val.trim() === '') return null;
     if (kind === 'b') return { t: val.trim() === '1' ? 'TRUE' : 'FALSE' }; if (kind === 'd') return { t: shown(val.slice(0, 10)), d: val.slice(0, 10) };
@@ -73,12 +74,12 @@ function sheetRows(xml, texts, dated, mac) {
   };
   walk(xml, {
     open: (tag, a) => {
-      if (tag === 'row') { const r = +attr(a, 'r'); const at = r ? r - 1 : rows.length; if (at >= ROWS) { row = null; return; } while (rows.length <= at) rows.push([]); row = rows[at]; c = -1; }
+      if (tag === 'row') { const r = +attr(a, 'r'); const at = r ? r - 1 : rows.length; far = at >= ROWS; if (far) { row = null; return; } while (rows.length <= at) rows.push([]); row = rows[at]; c = -1; }
       else if (tag === 'c') { const r = attr(a, 'r'); c = r ? column(r) : c + 1; kind = attr(a, 't') || ''; style = +attr(a, 's') || 0; val = ''; }
       else if (tag === 'v') on = true; else if (tag === 'rPh') skip = true; else if (tag === 't') on = !skip; else if (tag === 'mergeCell') joined.push(attr(a, 'ref') || '');
     },
     words: x => { if (on) val += x; },
-    close: tag => { if (tag === 'v' || tag === 't') on = false; else if (tag === 'rPh') skip = false; else if (tag === 'c' && row && c >= 0 && c < COLS) { const x = cell(); if (x) { while (row.length < c) row.push(null); row[c] = x; } } },
+    close: tag => { if (tag === 'v' || tag === 't') on = false; else if (tag === 'rPh') skip = false; else if (tag === 'c' && (far || c >= COLS)) { if (cell()) rows.over = true; } else if (tag === 'c' && row && c >= 0) { const x = cell(); if (x) { while (row.length < c) row.push(null); row[c] = x; } } },
   });
   /* a name that was merged down over several rows belongs to all of them */
   for (const ref of joined) { const m = ref.match(/^([A-Z]+)(\d+):[A-Z]+(\d+)$/i); if (!m) continue; const col = column(m[1]), x = rows[m[2] - 1]?.[col]; if (x) for (let r = +m[2]; r < Math.min(+m[3], rows.length); r++) { while (rows[r].length <= col) rows[r].push(null); rows[r][col] ??= x; } }
@@ -107,7 +108,7 @@ export function csv(all) {
     if (quoted) { if (ch !== '"') x += ch; else if (s[i + 1] === '"') { x += '"'; i++; } else quoted = false; }
     else if (ch === '"' && !x.trim()) { quoted = true; x = ''; } else if (ch === sep) put(); else if (ch === '\n' || ch === '\r') { if (ch === '\r' && s[i + 1] === '\n') i++; put(); rows.push([]); } else x += ch;
   }
-  if (x || rows.at(-1).length) put(); return rows.slice(0, ROWS);
+  if (x || rows.at(-1).length) put(); const out = rows.slice(0, ROWS); if (s.slice(i).trim()) out.over = true; return out;
 }
 function words(b) {                                     /* a Greek Excel saves .csv in the old Windows letters */
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b); if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
