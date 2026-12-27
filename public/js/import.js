@@ -1,6 +1,6 @@
 /* Bringing in a company's own spreadsheet: choose the file, look at what would change, save. The file is read here, in the browser.
    Only the rows that the manager leaves ticked are sent. */
-import { S, D, t, L, H, esc, icon, many, iso, day0, date, team, skills, type, head, btn, chip, api } from './core.js';
+import { S, D, t, L, H, esc, icon, many, iso, day0, date, team, skills, type, usualCerts, head, btn, chip, api } from './core.js';
 import { readBook } from './xlsx.js';
 import { guess, collect } from './columns.js';
 
@@ -12,7 +12,7 @@ const WRONG = {
   big: ['Το αρχείο είναι πολύ μεγάλο. Κρατήστε μόνο το φύλλο με τα άτομα.', 'The file is too large. Keep only the sheet with the people.'], empty: ['Το αρχείο είναι κενό.', 'The file is empty.'],
   browser: ['Αυτός ο browser δεν ανοίγει .xlsx. Αποθηκεύστε το αρχείο ως .csv και ανεβάστε εκείνο.', 'This browser cannot open an .xlsx. Save the file as .csv and upload that.'], none: ['Δεν βρήκαμε σειρές με άτομα σε αυτό το αρχείο.', 'We found no rows with people in this file.'],
 };
-const known = () => ({ skills: skills(), certs: type().certs, today: iso(day0()) });
+const known = () => ({ skills: skills(), certs: usualCerts(), today: iso(day0()) });
 
 /* ---------- reading ---------- */
 function open_(name, sheets) {

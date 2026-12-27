@@ -1,10 +1,11 @@
 /* The company: its skill list, its people, its settings, its history. Only managers reach these, except where noted. */
 import { cfg } from './config.js';
 import { on, Oops, json, sendJson, send, limit, text, whole, id, signIn, noRight, notFound, site } from './http.js';
-import { TYPES, SHARED, KINDS } from '../public/js/content.js';
+import { TYPES, SHARED, KINDS, kindOf, nearest, sectorName } from '../public/js/content.js';
 import { login, newToken, matches, NOPASS } from './auth.js';
 import { writeMail } from './mail.js';
 import { moreOf } from '../public/js/suggest.js';
+import { flat } from '../public/js/words.js';
 
 /* ---------- who may do what ---------- */
 export const who = c => ({ user: c.me.user, member: c.me.member, company: c.me.company, manager: c.me.manager });
@@ -15,6 +16,26 @@ export function manager(c) { const me = active(c); if (!me.manager) throw noRigh
 export function opened(c) { const me = manager(c); if (!me.active) throw new Oops(403, 'Θα προσθέσετε άτομα μόλις ενεργοποιηθεί η εταιρεία σας. Μέχρι τότε δείτε πώς δουλεύει με τη φανταστική ομάδα.', 'You can add people as soon as your company is activated. Until then, see how it works with the invented team.', 'inactive'); return me; }
 export const note = (q, me, el, en) => q(`INSERT INTO history (company_id, actor, text_el, text_en) VALUES ($1, $2, $3, $4)`, [me.company, me.member_name, el, en]);
 
+/* ---------- skills that a manager adds ---------- */
+/* one text for both languages, or [Greek, English] */
+const two = (v, most, least, ...say) => { const x = Array.isArray(v) ? [text(v[0], most, least, ...say), text(v[1], most)] : [text(v, most, least, ...say), '']; return [x[0], x[1] || x[0]]; };
+const practiceOf = v => { if (!Array.isArray(v)) return null; const p = [two(v[0], 240), two(v[1], 240)]; return p.some(x => x[0]) ? p.map(x => x[0] ? x : null) : null; };
+/* ready: the key of one of ours, which is already in both languages. A name that is one of ours counts as that one too */
+function readSkill(b) {
+  const m = b?.ready ? moreOf(b.ready) : null, need = whole(b?.need ?? 2, 1, 20); if (m) return { key: m.key, name: m.name, good: m.good, safe: m.safe || ['', ''], practice: null, need };
+  const name = two(b?.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.'); return { key: null, name, good: two(b.good, 160), safe: two(b.safe, 200), practice: practiceOf(b.practice), need };
+}
+async function addSkills(q, me, list) {
+  const old = await q(`SELECT key, name_el, name_en FROM skills WHERE archived_at IS NULL`), have = new Set(old.flatMap(s => [flat(s.name_el), flat(s.name_en)])), ids = []; let pos = await q.val(`SELECT coalesce(max(pos), 0) FROM skills`);
+  for (const s of list) {
+    if (s.name.some(n => have.has(flat(n)))) continue; if (old.length + ids.length >= 60) throw new Oops(400, 'Μια λίστα χωρά έως 60 δεξιότητες.', 'A list holds up to 60 skills.', 'many');
+    ids.push(await q.val(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, need, tech, pos) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, $11) RETURNING id`, [me.company, s.key, ...s.name, ...s.good, ...s.safe, s.practice && JSON.stringify(s.practice), s.need, ++pos])); s.name.forEach(n => have.add(flat(n)));
+    await q(`UPDATE steps SET done_at = now() WHERE side = 'co' AND done_at IS NULL AND wish <> '' AND lower(wish) IN (lower($1), lower($2))`, s.name);      /* whoever asked for it got it */
+    await note(q, me, `Νέα δεξιότητα: ${s.name[0]}`, `New skill: ${s.name[1]}`);
+  }
+  return ids;
+}
+
 /* ---------- a new company ---------- */
 export async function addReadySkills(q, company, type) {
   const have = new Set((await q(`SELECT key FROM skills WHERE company_id = $1 AND key IS NOT NULL AND archived_at IS NULL`, [company])).map(r => r.key));
@@ -23,8 +44,12 @@ export async function addReadySkills(q, company, type) {
   for (const s of ready) if (!have.has(s.id)) await q(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, safe_el, safe_en, tech, pos) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [company, s.id, s.name[0], s.name[1], s.good[0], s.good[1], s.safe?.[0] || '', s.safe?.[1] || '', s.tech, ++pos]);
 }
-export async function createCompany(q, { name, type, user, person, title, sandbox = false, active = true }) {
-  const company = await q.val(`INSERT INTO companies (name, type, sandbox, active_at) VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END) RETURNING id`, [name, type, sandbox, active || sandbox]);
+/* the ready skills of a sector go, unless someone already has a level, a proof or a goal in them. What the company picked or wrote itself stays */
+export const dropUnused = (q, type) => q(`UPDATE skills s SET archived_at = now() WHERE key = ANY($1) AND archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM levels WHERE skill_id = s.id AND level > 0) AND NOT EXISTS (SELECT 1 FROM proofs WHERE skill_id = s.id) AND NOT EXISTS (SELECT 1 FROM goals WHERE skill_id = s.id AND dropped_at IS NULL)`, [TYPES[type].skills.map(x => x.id)]);
+/* what they do: one of our sectors, or their own words. Their own words keep their name and start from the nearest ready list */
+export function sectorOf(b) { if (b.type !== 'other') return { type: kindOf(b.type), sector: '' }; const sector = text(b.sector, 60, 3, 'Γράψτε με τι ασχολείται η εταιρεία.', 'Write what the company does.'); return { type: nearest(sector) || 'other', sector }; }
+export async function createCompany(q, { name, type, sector = '', user, person, title, sandbox = false, active = true }) {
+  const company = await q.val(`INSERT INTO companies (name, type, sandbox, active_at, sector) VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, $5) RETURNING id`, [name, type, sandbox, active || sandbox, sector]);
   await addReadySkills(q, company, type);
   if (sandbox) return { company };
   const m = await q.val(`INSERT INTO members (company_id, user_id, name, title, email, manager, owner, joined_at) VALUES ($1, $2, $3, $4, (SELECT email FROM users WHERE id = $2), true, true, now()) RETURNING id`, [company, user, person, title]);
@@ -35,15 +60,17 @@ export async function createCompany(q, { name, type, user, person, title, sandbo
 export function routes(db) {
   /* ---------- skill list ---------- */
   on('POST /api/skills', async c => {
-    const me = manager(c), b = await json(c.req), m = moreOf(b.ready), name = m ? m.name[0] : text(b.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.'), en = m ? m.name[1] : name;      /* ready: one of the suggestions, in both languages */
-    const s = await db.tx(who(c), async q => {
-      if (await q.val(`SELECT count(*) FROM skills WHERE archived_at IS NULL`) >= 60) throw new Oops(400, 'Μια λίστα χωρά έως 60 δεξιότητες.', 'A list holds up to 60 skills.', 'many');
-      if (await q.one(`SELECT 1 FROM skills WHERE archived_at IS NULL AND (lower(name_el) = lower($1) OR lower(name_en) = lower($2))`, [name, en])) throw new Oops(409, 'Αυτή η δεξιότητα υπάρχει ήδη.', 'This skill is already on the list.', 'twice');
-      const good = m ? m.good : [text(b.good, 160), text(b.good, 160)], r = await q.val(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, need, tech, pos) VALUES ($1, $2, $3, $4, $5, $6, $7, true, (SELECT coalesce(max(pos), 0) + 1 FROM skills)) RETURNING id`, [me.company, m?.key ?? null, name, en, good[0], good[1], whole(b.need ?? 2, 1, 20)]);
-      await q(`UPDATE steps SET done_at = now() WHERE side = 'co' AND done_at IS NULL AND wish <> '' AND lower(wish) IN (lower($1), lower($2))`, [name, en]);      /* whoever asked for it got it */
-      await note(q, me, `Νέα δεξιότητα: ${name}`, `New skill: ${en}`); return r;
+    const me = manager(c), one = await json(c.req), s = readSkill(one), added = await db.tx(who(c), q => addSkills(q, me, [s])); if (!added.length) throw new Oops(409, 'Αυτή η δεξιότητα υπάρχει ήδη.', 'This skill is already on the list.', 'twice');
+    sendJson(c.req, c.res, { id: added[0] });
+  });
+  /* several at once: from the ready ones, or from what the AI proposed. certs: the certificates that are usual in their own sector */
+  on('POST /api/skills/many', async c => {
+    const me = manager(c), b = await json(c.req), list = (Array.isArray(b.skills) ? b.skills : []).slice(0, 30).map(readSkill), certs = me.sandbox || !Array.isArray(b.certs) ? null : b.certs.slice(0, 8).map(x => two(x, 80)).filter(x => x[0]);
+    const added = await db.tx(who(c), async q => {
+      if (b.tidy && !me.sandbox) await dropUnused(q, me.type); if (certs) await q(`UPDATE companies SET certs = $2 WHERE id = $1`, [me.company, JSON.stringify(certs)]);
+      return addSkills(q, me, list);
     });
-    sendJson(c.req, c.res, { id: s });
+    sendJson(c.req, c.res, { added: added.length });
   });
   on('POST /api/skills/:id', async c => {
     const me = manager(c), b = await json(c.req), sid = id(c.p.id);
@@ -51,7 +78,9 @@ export function routes(db) {
       const s = await q.one(`SELECT * FROM skills WHERE id = $1 AND archived_at IS NULL`, [sid]); if (!s) throw notFound();
       if (b.name !== undefined) { const n = text(b.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.'); if (n !== s.name_el && n !== s.name_en) { await q(`UPDATE skills SET name_el = $2, name_en = $2 WHERE id = $1`, [sid, n]); await note(q, me, `Η δεξιότητα «${s.name_el}» έγινε «${n}»`, `The skill “${s.name_en}” became “${n}”`); } }
       if (b.need !== undefined) await q(`UPDATE skills SET need = $2 WHERE id = $1`, [sid, whole(b.need, 1, 20)]);
-      if (b.good !== undefined) { const g = text(b.good, 160); if (g !== s.good_el && g !== s.good_en) await q(`UPDATE skills SET good_el = $2, good_en = $2 WHERE id = $1`, [sid, g]); }
+      /* a plain text that is what one of the two languages already says changes nothing, so the other one is kept */
+      const put = async (k, most) => { if (b[k] === undefined) return; const v = two(b[k], most); if (!Array.isArray(b[k]) && [s[`${k}_el`], s[`${k}_en`]].includes(v[0])) return; await q(`UPDATE skills SET ${k}_el = $2, ${k}_en = $3 WHERE id = $1`, [sid, ...v]); };
+      await put('good', 160); await put('safe', 200); if (b.practice !== undefined) await q(`UPDATE skills SET practice = $2 WHERE id = $1`, [sid, b.practice && practiceOf(b.practice) ? JSON.stringify(practiceOf(b.practice)) : null]);
     });
     sendJson(c.req, c.res);
   });
@@ -171,11 +200,11 @@ export function routes(db) {
       if (b.name !== undefined) await q(`UPDATE companies SET name = $2 WHERE id = $1`, [me.company, text(b.name, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.')]);
       if (b.badge_name !== undefined) await q(`UPDATE companies SET badge_name = $2 WHERE id = $1`, [me.company, !!b.badge_name]);
       if (b.ai !== undefined) { await q(`UPDATE companies SET ai = $2 WHERE id = $1`, [me.company, !!b.ai]); await note(q, me, b.ai ? 'Επιτράπηκε το AI για προτάσεις και προπονητή' : 'Απενεργοποιήθηκε το AI για προτάσεις και προπονητή', b.ai ? 'AI was allowed for suggestions and the coach' : 'AI was turned off for suggestions and the coach'); }
-      if (KINDS.includes(b.type) && b.type !== me.type) {
-        await q(`UPDATE companies SET type = $2 WHERE id = $1`, [me.company, b.type]);
-        /* the old type's ready skills go, unless someone already has a level, a proof or a goal in them */
-        await q(`UPDATE skills s SET archived_at = now() WHERE tech AND key IS NOT NULL AND archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM levels WHERE skill_id = s.id AND level > 0) AND NOT EXISTS (SELECT 1 FROM proofs WHERE skill_id = s.id) AND NOT EXISTS (SELECT 1 FROM goals WHERE skill_id = s.id AND dropped_at IS NULL)`);
-        await addReadySkills(q, me.company, b.type); await note(q, me, `Τύπος εταιρείας: ${TYPES[b.type].name[0]}`, `Company type: ${TYPES[b.type].name[1]}`);
+      const now = KINDS.includes(b.type) && !me.sandbox && sectorOf(b);
+      if (now && (now.type !== me.type || now.sector !== me.sector)) {
+        await q(`UPDATE companies SET type = $2, sector = $3, certs = '[]' WHERE id = $1`, [me.company, now.type, now.sector]); const label = sectorName(now.type, now.sector);
+        if (now.type !== me.type) { await dropUnused(q, me.type); await addReadySkills(q, me.company, now.type); }
+        await note(q, me, `Κλάδος: ${label[0]}`, `Sector: ${label[1]}`);
       }
     });
     sendJson(c.req, c.res);
@@ -185,8 +214,8 @@ export function routes(db) {
   on('GET /api/company/export', async c => {            /* everything the company may see, in one file */
     const me = manager(c); limit(`export ${me.company}`, 10, 60);
     const data = await db.tx(who(c), async q => ({
-      company: await q.one(`SELECT name, type, created_at FROM companies`), exported_at: new Date().toISOString(),
-      people: await q(`SELECT id, name, title, email, manager, joined_at, left_at FROM members ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, need, tech, archived_at FROM skills ORDER BY pos`),
+      company: await q.one(`SELECT name, type, sector, certs, created_at FROM companies`), exported_at: new Date().toISOString(),
+      people: await q(`SELECT id, name, title, email, manager, joined_at, left_at FROM members ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, need, tech, archived_at FROM skills ORDER BY pos`),
       levels: await q(`SELECT member_id, skill_id, start, proof, level FROM levels`),
       confirmed_proofs: await q(`SELECT id, member_id, skill_id, kind, level, note, ref, link, sent_at, state, by_name, by_title, answered_at, feedback, void_name, void_at, void_reason FROM proofs WHERE state IN ('ok', 'void') ORDER BY sent_at`),
       goals: await q(`SELECT member_id, skill_id, level, due, how, created_at, reached_at, dropped_at FROM goals`), team_goals: await q(`SELECT skill_id, people, level, due, reached_at, dropped_at FROM team_goals`),

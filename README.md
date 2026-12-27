@@ -107,9 +107,17 @@ Every name on the company side opens `/app/person/<id>`: skills, open and finish
 - `src/suggest.js` asks the AI, when it is switched on. An employee agrees first, and their names are taken out (`src/hide.js`). For the company it sends only what the manager wrote, the plan and numbers per skill. The answer comes back as data and every part of it is checked: unknown skills and courses are dropped, and levels follow the person's record. If the AI fails, the rules answer.
 - The page always says whether AI wrote the suggestions. The last answer of the AI is kept until the person deletes it or asks again.
 - An employee can suggest a skill that is not on the company's list. It appears in the company's plan with their name.
-- `src/ai.js` makes the call for both the suggestions and the coach, with the daily limits `AI_PER_PERSON_A_DAY` and `AI_TOTAL_A_DAY`.
+- `src/ai.js` makes the calls, with the daily limits `AI_PER_PERSON_A_DAY` and `AI_TOTAL_A_DAY`.
+- **Research.** Before the AI suggests anything, `research` in `src/ai.js` lets it search the web (up to 3 searches), and the page links the pages it used. The search gets the sector, the job title and what the person wrote, without names, and nothing else from their record. This needs `ANTHROPIC_API_KEY`. Anthropic bills searches apart from the words: $10 per 1,000 in December 2026, so up to 3 cents each time. At most `AI_RESEARCH_A_DAY` answers a day do it; after that, or if a search fails, the AI answers without it and the page says so. What it finds about a sector or a skill is kept for 30 days in `lookups`, without who asked, so the same search is not paid for twice.
 
-The example team that opens first, and the first type at sign-up, is the first one in `TYPES` in `public/js/content.js`.
+## Sectors and skills of their own
+
+- The ready sectors are in `TYPES` in `public/js/content.js` and `public/js/sectors.js`. A new one also goes in the check on `companies.type`, in a migration. Three of them have an invented team to try (`DEMOS`).
+- Under "More…" a company writes its sector in its own words. It is kept in `companies.sector`, and `nearest` picks the ready list to start from. With AI on, "Research and suggest" on the skill list page proposes skills and certificates for that sector (`src/adapt.js`). The manager picks which ones go in.
+- A new skill can be a ready one of any sector or one in their own words. With AI on, "Fill in with AI" looks it up and proposes a good proof, a safety rule and practice for levels 1 and 2. Without AI, the manager fills them in, or leaves them empty and LiveSkill makes the practice from the good proof.
+- An employee finds "More…" in a new goal and suggests a skill to the manager.
+
+The example team that opens first, and the first sector at sign-up, is the first one in `TYPES` in `public/js/content.js`.
 
 ## Import from Excel
 

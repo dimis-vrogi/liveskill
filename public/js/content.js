@@ -2,6 +2,9 @@
    A new company starts from the list of its type and can change it afterwards.
    Both the website (browser) and the server read this file. */
 
+import { SECTORS } from './sectors.js';
+import { flat } from './words.js';
+
 export const LEVELS = [['Όχι ακόμα', 'Not yet'], ['Με βοήθεια', 'With help'], ['Χωρίς βοήθεια', 'Works alone'], ['Το διδάσκει', 'Can teach it', 'Το διδάσκεις']];
 
 /* The six skills that every kind of company shares */
@@ -95,11 +98,20 @@ export const TYPES = {
     certs: [['Πιστοποίηση cloud', 'Cloud certification'], ['Ασφάλεια πληροφοριών', 'Information security'], ['Πιστοποίηση λογισμικού', 'Software certification'],
       ['Διαχείριση έργου', 'Project management'], ['Εκπαίδευση GDPR', 'GDPR training'], ['Πρώτες βοήθειες', 'First aid'], ['Πυρασφάλεια', 'Fire safety']],
   },
+  ...SECTORS,
 };
 
 /* The kinds of company, in the order they are offered. An unknown one becomes the first. */
 export const KINDS = Object.keys(TYPES);
 export const kindOf = x => KINDS.includes(x) ? x : KINDS[0];
+/* the kinds with an invented team to try */
+export const DEMOS = ['pm', 'con', 'soft'];
+export const demoOf = x => DEMOS.includes(x) ? x : DEMOS[0];
+/* what a company calls its sector: one of ours, or its own words */
+export const sectorName = (type, sector) => sector ? [sector, sector] : TYPES[type].name;
+const MATCH = { pm: ['διαχειριση εργ', 'κατασκευ', 'τεχνικο γραφ', 'μηχανικ', 'construction', 'project man', 'engineering', 'architect', 'αρχιτεκτ'], con: ['εργολαβ', 'ηλεκτρολογ', 'υδραυλ', 'ψυκτικ', 'συνεργει', 'συντηρησ', 'contractor', 'electric', 'plumb', 'hvac', 'maintenance'], soft: ['λογισμικ', 'προγραμματ', 'πληροφορικ', 'software', 'startup', 'it ', 'saas'] };
+/* a sector in someone's own words that is really one of ours: 'ξενοδοχείο' is hospitality */
+export function nearest(text) { const x = ` ${flat(text).replace(/[^\p{L}\p{N}]+/gu, ' ')} `; return text.trim().length > 2 ? KINDS.find(k => (MATCH[k] || TYPES[k].match || []).some(w => x.includes(' ' + w))) : undefined; }
 
 /* The coach's weekly task, by the level the person is working towards */
 export const TASKS = {
@@ -186,7 +198,11 @@ const PRACTICE = {
   s6: [['Στο επόμενο πρόβλημα γράψε δύο πιθανές λύσεις πριν ρωτήσεις ποια είναι η σωστή.', 'On the next problem, write two possible solutions before you ask which one is right.'],
     ['Λύσε ένα πρόβλημα που ξανάρχεται: βρες την αιτία του και γράψε τι άλλαξες.', 'Solve a problem that keeps coming back: find its cause and write what you changed.']],
 };
-export const tasksFor = (key, level) => { const n = Math.min(3, Math.max(1, level)), own = PRACTICE[key]?.[n - 1]; return own ? [own, ...TASKS[n]] : TASKS[n]; };
+const small = x => /^[^\p{Ll}]{2}/u.test(x) ? x : x[0].toLowerCase() + x.slice(1);        /* CMR stays CMR */
+const FROM_GOOD = [([a, b]) => [`Κάν’ το μία φορά μαζί με κάποιον που το ξέρει καλά και γράψε τα βήματα. Στο τέλος να έχεις: ${small(a)}.`, `Do it once with someone who knows it well, and write down the steps. At the end you should have: ${small(b)}.`],
+  ([a, b]) => [`Κάν’ το την επόμενη φορά μόνος ή μόνη σου και δείξε το πριν το παραδώσεις. Κράτα ως απόδειξη: ${small(a)}.`, `Next time do it on your own, and show it before you hand it over. Keep as proof: ${small(b)}.`]];
+/* what to do this week for a skill: its own exercise first, or one made from its good proof, then the general ones. skill: { practice, good } */
+export const tasksFor = (key, level, skill = {}) => { const n = Math.min(3, Math.max(1, level)), good = skill.good, own = skill.practice?.[n - 1] || PRACTICE[key]?.[n - 1] || (good?.[0] && good[1] && FROM_GOOD[n - 1]?.(good.map(x => x.replace(/\.$/, '')))); return own ? [own, ...TASKS[n]] : TASKS[n]; };
 
 /* Real, free courses, checked on 26 and 27 December 2026. A skill with none says so. */
 export const COURSES = [
@@ -204,7 +220,7 @@ export const COURSES = [
   { s: ['d2'], by: 'Test Automation University', name: ['Γερές βάσεις στις αυτόματες δοκιμές', 'Setting a foundation for test automation'], info: ['Βίντεο και κουίζ, στα αγγλικά', 'Videos and quizzes, in English'], url: 'https://testautomationu.applitools.com/' },
   { s: ['d4'], by: 'Google', name: ['Τεχνική γραφή, πρώτο μέρος', 'Technical Writing One'], info: ['Στα αγγλικά', 'In English'], url: 'https://developers.google.com/tech-writing' },
   { s: ['d7'], by: 'Cisco Networking Academy', name: ['Εισαγωγή στην κυβερνοασφάλεια', 'Introduction to Cybersecurity'], info: ['6 ώρες, και στα ελληνικά', '6 hours, also in Greek'], url: 'https://www.netacad.com/courses/introduction-to-cybersecurity?courseLang=en-US' },
-  { s: ['s4', 's5', 'd8'], by: 'OpenLearn', name: ['Επικοινωνία στη δουλειά', 'Effective communication in the workplace'], info: ['24 ώρες, στα αγγλικά', '24 hours, in English'], url: 'https://www.open.edu/openlearn/money-business/effective-communication-the-workplace' },
+  { s: ['s4', 's5', 'd8', 'g8', 'k5', 'e5', 'a8'], by: 'OpenLearn', name: ['Επικοινωνία στη δουλειά', 'Effective communication in the workplace'], info: ['24 ώρες, στα αγγλικά', '24 hours, in English'], url: 'https://www.open.edu/openlearn/money-business/effective-communication-the-workplace' },
   { s: ['s1', 's2', 's3', 's6', 'c10'], by: 'OpenLearn', name: ['Δεξιότητες για τη δουλειά: οργάνωση, ηγεσία, έργα', 'Work skills: organisation, leadership, projects'], info: ['Πολλά μικρά μαθήματα, στα αγγλικά', 'Many short courses, in English'], url: 'https://www.open.edu/openlearn/work-skills' },
 ];
 

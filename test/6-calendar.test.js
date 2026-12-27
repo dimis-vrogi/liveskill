@@ -22,7 +22,7 @@ test('a calendar link shows the right dates to the right person, and stops when 
   /* a manager who is no longer one, and a person who left */
   await boss.post(`people/${anna.id}`, { name: 'Anna', title: '', manager: true }); const hers = (await anna.post('calendar', { side: 'co' })).url, own = (await anna.post('calendar', { side: 'me' })).url; assert.equal((await read(hers)).status, 200);
   await boss.post(`people/${anna.id}`, { name: 'Anna', title: '', manager: false }); assert.equal((await read(hers)).status, 404); assert.equal((await read(own)).status, 200);
-  await boss.post(`people/${anna.id}/leave`); assert.equal((await read(own)).status, 404); assert.equal((await read(all.replace(/cal\/./, 'cal/-'))).status, 404);
+  await boss.post(`people/${anna.id}/leave`); assert.equal((await read(own)).status, 404); assert.equal((await read(all.replace(/cal\/(.)/, (m, x) => x === '-' ? 'cal/_' : 'cal/-'))).status, 404);
 });
 test('a recovery code works once, signs out the rest, and gives nothing away', async () => {
   const a = await sign('lost@x.test'); assert.equal((await a.post('recovery', { password: 'λάθος κωδικός' })).code, 'wrong'); const { code } = await a.post('recovery', { password: PASS }); assert.match(code, /^([2-9A-HJ-NP-Z]{4}-){4}[2-9A-HJ-NP-Z]{4}$/); assert.equal((await a.state()).me.recovery, true);

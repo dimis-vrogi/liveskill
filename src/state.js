@@ -20,7 +20,7 @@ export function routes(db) {
       on: { mail: cfg.mailOn, ai: cfg.aiOn, slack: cfg.slackOn, teams: cfg.teamsOn, google: cfg.googleOn, url: site(c.req) } };
     if (!me.member) return sendJson(c.req, c.res, { ...base, co: null });
     const data = await db.tx(who(c), async q => {
-      const skills = (await q(`SELECT * FROM skills ORDER BY tech DESC, pos, created_at`)).map(s => ({ id: s.id, key: s.key, name: pair(s.name_el, s.name_en), good: pair(s.good_el, s.good_en), safe: s.safe_el ? pair(s.safe_el, s.safe_en) : null, need: s.need, tech: s.tech, off: !!s.archived_at }));
+      const skills = (await q(`SELECT * FROM skills ORDER BY tech DESC, pos, created_at`)).map(s => ({ id: s.id, key: s.key, name: pair(s.name_el, s.name_en), good: pair(s.good_el, s.good_en), safe: s.safe_el ? pair(s.safe_el, s.safe_en) : null, practice: s.practice || undefined, need: s.need, tech: s.tech, off: !!s.archived_at }));
       const people = await q(`SELECT id, name, title, manager, owner, key, left_at IS NOT NULL AS gone${me.manager ? `, email, user_id IS NOT NULL AS joined, invited_at AS invited, joined_at AS since` : ''} FROM members${me.gone ? ' WHERE id = mem()' : ''} ORDER BY owner DESC, created_at, name`);
       const lev = {}, start = {}; for (const l of await q(`SELECT member_id AS m, skill_id AS s, level AS n, start AS a FROM levels`)) { (lev[l.m] ??= {})[l.s] = l.n; if (l.a !== null) (start[l.m] ??= {})[l.s] = l.a; }
       const can = {}; if (!me.gone) for (const l of await q(`SELECT * FROM can_confirm()`)) (can[l.skill_id] ??= {})[l.member_id] = l.level;
@@ -37,7 +37,7 @@ export function routes(db) {
       };
     });
     const count = {}; if (!me.gone) for (const g of data.teamGoals) count[g.s] = Object.values(data.can[g.s] || {}).filter(n => n >= g.n).length;
-    sendJson(c.req, c.res, { ...base, co: { name: me.company_name, type: me.type, sandbox: me.sandbox, active: !!me.active, ai: me.ai, badgeName: me.badge_name, since: me.company_since, apps: mine.apps }, ...data, asks: mine.asks, count });
+    sendJson(c.req, c.res, { ...base, co: { name: me.company_name, type: me.type, sector: me.sector, certs: me.certs, sandbox: me.sandbox, active: !!me.active, ai: me.ai, badgeName: me.badge_name, since: me.company_since, apps: mine.apps }, ...data, asks: mine.asks, count });
   });
 
   /* ---------- my account ---------- */
@@ -89,7 +89,7 @@ export function routes(db) {
   on('GET /api/admin', async c => {
     if (!c.me?.email || !c.me.verified || !cfg.operators.includes(c.me.email)) throw signIn();
     sendJson(c.req, c.res, await db.system(async q => ({
-      companies: await q(`SELECT c.id, c.name, c.type, c.created_at AS since, c.active_at IS NOT NULL AS active, CASE WHEN c.active_at IS NULL THEN (SELECT u.name || ', ' || u.login FROM members m JOIN users u ON u.id = m.user_id WHERE m.company_id = c.id AND m.owner LIMIT 1) END AS owner, (SELECT count(*) FROM members WHERE company_id = c.id AND left_at IS NULL) AS people, (SELECT count(*) FROM members WHERE company_id = c.id AND left_at IS NULL AND user_id IS NOT NULL) AS joined,
+      companies: await q(`SELECT c.id, c.name, c.type, c.sector, c.created_at AS since, c.active_at IS NOT NULL AS active, CASE WHEN c.active_at IS NULL THEN (SELECT u.name || ', ' || u.login FROM members m JOIN users u ON u.id = m.user_id WHERE m.company_id = c.id AND m.owner LIMIT 1) END AS owner, (SELECT count(*) FROM members WHERE company_id = c.id AND left_at IS NULL) AS people, (SELECT count(*) FROM members WHERE company_id = c.id AND left_at IS NULL AND user_id IS NOT NULL) AS joined,
           (SELECT count(*) FROM proofs WHERE company_id = c.id) AS proofs, (SELECT count(*) FROM proofs WHERE company_id = c.id AND state = 'ok') AS confirmed, (SELECT count(*) FROM goals WHERE company_id = c.id) AS goals, (SELECT count(*) FROM certs WHERE company_id = c.id AND removed_at IS NULL) AS certs,
           (SELECT array_agg(n ORDER BY w) FROM (SELECT w, (SELECT count(*)::int FROM proofs p WHERE p.company_id = c.id AND p.sent_at >= now() - make_interval(days => (w + 1) * 7) AND p.sent_at < now() - make_interval(days => w * 7)) AS n FROM generate_series(0, 5) w) x) AS weeks,
           (SELECT max(s.seen_at) FROM sessions s JOIN members m ON m.id = s.member_id WHERE m.company_id = c.id) AS seen FROM companies c WHERE NOT c.sandbox ORDER BY c.active_at IS NULL DESC, c.created_at DESC LIMIT 500`),

@@ -42,6 +42,7 @@ export const D = () => S.D;
 export const me = () => S.D.me;
 export const mine = () => S.D.me.member;
 export const type = () => TYPES[S.D.co.type];
+export const usualCerts = () => S.D.co.certs?.length ? S.D.co.certs : type().certs;
 export const skills = () => S.D.skills.filter(s => !s.off);
 export const skill = id => S.D.skills.find(s => s.id === id) || { id, name: ['Παλιά δεξιότητα', 'Old skill'], good: ['', ''], need: 1, off: true };
 export const team = () => S.D.people.filter(p => !p.gone);

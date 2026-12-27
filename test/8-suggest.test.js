@@ -2,8 +2,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Browser, makeCompany, PASS, plus, mails, flush, end, db, base, calls, answers } from './helpers.js';
-import { suggest, world, ideas, hows, WANTS, MORE } from '../public/js/suggest.js';
-import { TYPES, KINDS, SHARED, COURSES, tasksFor } from '../public/js/content.js';
+import { suggest, world, ideas, hows, WANTS, MORE, LIBRARY, named } from '../public/js/suggest.js';
+import { TYPES, KINDS, DEMOS, SHARED, COURSES, tasksFor, nearest } from '../public/js/content.js';
 import { check } from '../src/suggest.js';
 
 after(end);
@@ -11,10 +11,13 @@ const A = await makeCompany('p', { nikos: 2, eleni: 1 }, 'pm');
 const ai = () => calls.filter(c => c.path === '/claude/v1/messages'), last = () => ai().at(-1).body, count = (t, where = 'true', args = []) => db.system(q => q.val(`SELECT count(*) FROM ${t} WHERE ${where}`, args));
 async function trial(type, side) { const b = new Browser(), r = await b.raw('POST', '/try', `type=${type}&side=${side}&lang=el`, { 'Content-Type': 'application/x-www-form-urlencoded' }); assert.equal(r.status, 302); return b; }
 
+/* a small team for the sectors that have no example team */
+const invented = type => { const skills = [...TYPES[type].skills.map(s => ({ ...s, tech: true })), ...SHARED.map(s => ({ ...s, tech: false }))].map(s => ({ id: 'id-' + s.id, key: s.id, name: s.name, good: s.good, need: 2, tech: s.tech })); return { me: { member: 'a' }, co: { type }, people: [{ id: 'a', name: 'Άννα Μ.' }, { id: 'b', name: 'Βασίλης Κ.' }], skills, lev: { a: Object.fromEntries(skills.slice(0, 5).map(s => [s.id, 1])) }, can: Object.fromEntries(skills.slice(0, 4).map(s => [s.id, { b: 2 }])), goals: [], teamGoals: [], proofs: [], certs: [], asks: [] }; };
+
 /* ---------- the rules ---------- */
 test('every ready example gets an answer that fits the example team, in both languages', async () => {
   for (const type of KINDS) for (const side of ['me', 'co']) {
-    const D = await (await trial(type, side)).state(), w = world(D, side), on = new Map(w.skills.map(s => [s.id, s])), names = D.people.map(p => p.name);
+    const D = DEMOS.includes(type) ? await (await trial(type, side)).state() : invented(type), w = world(D, side), on = new Map(w.skills.map(s => [s.id, s])), names = D.people.map(p => p.name);
     for (const text of [['', ''], ...WANTS[type][side].filter(x => x.say).map(x => x.say)]) for (const months of [1, 3, 6]) {
       const [a, b] = text.map(x => suggest(w, side, x, months)), tag = `${type} ${side} ${text[1]}`; assert.deepEqual(a.skills, b.skills, tag); assert.deepEqual(a.steps, b.steps, tag); assert.equal(a.note, '', tag);
       assert.ok(a.skills.length >= 1 && a.skills.length <= 4 && a.steps.length >= 2 && a.steps.length <= 5, `${tag} ${a.skills.length} ${a.steps.length}`);
@@ -31,7 +34,7 @@ test('it says when nothing matches, and when they are already at the top', async
   const own = { ...w, skills: [...w.skills, { id: 'n', key: null, name: ['Τοπογραφική αποτύπωση', 'Τοπογραφική αποτύπωση'], good: ['', ''], tech: true, need: 1 }] }; assert.equal(suggest(own, 'me', 'να μάθω τοπογραφικές εργασίες').skills[0].id, 'n', 'a skill that the company wrote itself is found by its name');
   assert.ok(ideas(w).length === 3 && ideas(w).some(x => !x.s.tech)); for (const to of [1, 2, 3]) assert.ok(hows(w, p2, to).length && hows(w, p2, to).every(x => x.length === 2 && x.every(y => y.length > 5 && y.length <= 160)));
 });
-test('every ready skill has a practice step of its own', () => { for (const s of [...KINDS.flatMap(k => TYPES[k].skills), ...SHARED]) for (const n of [1, 2]) { const [a] = tasksFor(s.id, n); assert.equal(tasksFor(s.id, n).length, 3, s.id); assert.ok(a.length === 2 && a.every(x => x.length > 20 && x.length <= 240), s.id); } });
+test('every ready skill has a practice step of its own', () => { for (const s of [...KINDS.flatMap(k => TYPES[k].skills), ...SHARED]) for (const n of [1, 2]) { const [a] = tasksFor(s.id, n, s); assert.equal(tasksFor(s.id, n, s).length, 3, s.id); assert.notDeepEqual(tasksFor(s.id, n, s), tasksFor(null, n)); assert.ok(a.length === 2 && a.every(x => x.length > 20 && x.length <= 240), s.id); } });
 test('what the AI sends back is checked before anyone sees it', () => {
   const codes = new Map([['S1', { id: 'a', name_el: 'Έλεγχος κόστους', name_en: 'Cost control', tech: true }], ['S2', { id: 'b', name_el: 'Επικοινωνία', name_en: 'Communication', tech: false }], ['S3', { id: 'c', name_el: 'Ασφάλεια', name_en: 'Safety', tech: true }]]), courses = new Map([['K1', { url: 'https://ok.example' }]]), set = { type: 'pm', codes, courses, months: 3 };
   const long = 'λέξη '.repeat(100), raw = { skills: [{ code: 's1', name: 'κάτι άλλο', why: '**Γιατί** ναι' }, { code: 'S1', name: '', why: 'δεύτερη φορά' }, { code: 'S9', name: 'cost CONTROL', why: 'ίδια με το S1' }, { code: 'S3', name: '', why: 'είναι ήδη στο 3' }, { code: '', name: 'Συντονισμός bim', proof: long, why: long }, { code: '', name: 'Δεύτερη νέα', why: 'πολλές νέες' }, null, 'x'], steps: [{ text: 'Κάνε αυτό.', days: 9000, code: 'S1', course: 'K1' }, { text: 'Κάνε αυτό.', days: 1 }, { text: 'Άλλο ένα.', days: 'τρεις', code: 'S77', course: 'http://evil.example' }, { text: 'x' }] };
@@ -101,3 +104,46 @@ test('deleting the account takes the plan and the suggestions with it', async ()
   const user = (await A.nikos.state()).me.user; await A.nikos.post('suggest', { side: 'me', text: 'x' }); assert.ok(await count('tips', 'user_id = $1', [user])); assert.ok(await count('steps', `side = 'me' AND member_id = $1`, [A.nikos.id])); assert.equal((await A.nikos.post('me/delete', { password: PASS })).status, 200); assert.equal(await count('tips', 'user_id = $1', [user]), 0); assert.equal(await count('steps', `side = 'me' AND member_id = $1`, [A.nikos.id]), 0); assert.ok(await count('steps', `side = 'co'`));
 });
 test('the pages open, and say who writes the suggestions', async () => { for (const p of ['/app/ideas', '/app/advice', '/js/ideas.js', '/js/suggest.js', '/privacy', '/en']) assert.equal((await fetch(base + p)).status, 200, p); assert.match(await (await fetch(base + '/privacy?lang=en')).text(), /writes suggestions/); });
+
+/* ---------- sectors and skills of their own ---------- */
+const src = (url, title) => ({ type: 'web_search_result_location', url, title, cited_text: '…' }), found = (...c) => ({ stop_reason: 'end_turn', content: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'x' } }, { type: 'web_search_tool_result', tool_use_id: 's1', content: [] }, { type: 'text', text: 'Hairdressers patch test colour before use.', citations: c }] });
+const reply = x => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(x) }] }), P = (el, en) => ({ el, en });
+const SKILL = (el, en) => ({ name: P(el, en), good: P('Φωτογραφία του αποτελέσματος', 'Photo of the result'), safe: P('', ''), first: P('Δες μία βαφή από την αρχή ως το τέλος.', 'Watch one colouring from start to end.'), alone: P('Κάνε μία βαφή και δείξε τη στον υπεύθυνο.', 'Do one colouring and show it to your manager.') });
+const both = fn => { answers['/claude/v1/messages'] = b => b.tools ? fn.web(b) : reply(fn.ask(b)); };
+async function founder(type, sector) { const b = new Browser(), r = await b.post('signup', { name: 'Ρένα Κομμωτή', login: `rena${Math.random().toString(36).slice(2, 8)}@example.gr`, password: PASS, company: 'Ψαλίδι Ρένας', type, sector, agree: true, lang: 'el' }); return Object.assign(b, { signed: r }); }
+
+test('the ready lists are complete: one key, one name in a sector, both languages, words without accents', () => {
+  assert.equal(new Set(LIBRARY.map(s => s.key)).size, LIBRARY.length); assert.ok(KINDS.length === 13);
+  for (const k of KINDS) { const T = TYPES[k], list = [...T.skills, ...MORE[k]]; for (const f of ['name', 'short', 'usual', 'confirms', 'remind', 'audit']) assert.ok(T[f].length === 2 && T[f].every(Boolean), `${k} ${f}`); assert.equal(new Set(list.map(s => s.name[0])).size, list.length, k); assert.ok(T.certs.length >= 3 && T.kinds.length >= 3 && T.skills.length >= 7, k);
+    for (const s of list) { assert.ok([s.name, s.good].every(x => x.length === 2 && x.every(y => y.length > 1 && y.length <= 160)), s.key || s.id); for (const w of s.words || []) assert.ok(/^[a-zα-ω0-9 /]+$/.test(w) && !/ς/.test(w), `${k}: ${w}`); } }
+  for (const [say, k] of [['Ξενοδοχείο στη Νάξο', 'hosp'], ['Λογιστικό γραφείο', 'fin'], ['Dental clinic', 'care'], ['Ηλεκτρολογικές εγκαταστάσεις', 'con'], ['Εταιρεία λογισμικού', 'soft'], ['Κομμωτήριο', undefined], ['', undefined]]) assert.equal(nearest(say), k, say);
+});
+test('a company can write its own sector, at sign-up and later', async () => {
+  const a = await founder('other', 'Κομμωτήριο'); assert.equal(a.signed.status, 200, JSON.stringify(a.signed)); let D = await a.state(); assert.deepEqual([D.co.type, D.co.sector], ['other', 'Κομμωτήριο']); assert.equal(D.skills.length, 13);
+  const h = await founder('other', 'Μικρό ξενοδοχείο'); D = await h.state(); assert.deepEqual([D.co.type, D.co.sector], ['hosp', 'Μικρό ξενοδοχείο']); assert.ok(D.skills.some(s => s.key === 'h1'));
+  assert.equal((await founder('other', ' ')).signed.status, 400); assert.equal((await founder('hosp', 'αγνοείται')).signed.status, 200);
+  assert.equal((await a.post('company', { type: 'other', sector: 'Ηλεκτρολογικό κατάστημα' })).status, 200); D = await a.state(); assert.equal(D.co.sector, 'Ηλεκτρολογικό κατάστημα'); assert.ok(!D.skills.some(s => s.key === 'o1' && !s.off));
+  assert.equal((await a.post('company', { type: 'shop' })).status, 200); D = await a.state(); assert.deepEqual([D.co.type, D.co.sector], ['shop', '']); assert.equal((await A.eleni.post('company', { type: 'other', sector: 'Άλλο πράγμα' })).status, 403);
+});
+test('the AI researches a sector and proposes, and the manager decides', async () => {
+  const a = await founder('other', 'Κομμωτήριο Ρένας'), from = ai().length, evil = '<img src=x>';
+  both({ web: () => found(src('https://ok.example/a', 'Οδηγός'), src('https://ok.example/a', 'Οδηγός'), src('javascript:alert(1)', 'κακό')), ask: () => ({ skills: [SKILL('Βαφή μαλλιών', 'Hair colouring'), SKILL('βαφή ΜΑΛΛΙΏΝ', 'Again'), SKILL('Εξυπηρέτηση πελατών', 'Customer service'), SKILL(evil, evil), { name: P('', '') }, null], certs: [P('Άδεια κομμωτή', 'Hairdresser’s licence'), P('', '')] }) });
+  const r = await a.post('sector/look', {}); assert.equal(r.status, 200, JSON.stringify(r)); assert.deepEqual(r.skills.map(s => s.name[0]), ['Βαφή μαλλιών', evil]); assert.deepEqual(r.certs, [['Άδεια κομμωτή', 'Hairdresser’s licence']]); assert.deepEqual(r.links, [{ url: 'https://ok.example/a', title: 'Οδηγός' }]);
+  const [web, ask] = ai().slice(from).map(x => x.body); assert.equal(web.tools[0].name, 'web_search'); assert.equal(web.tools[0].max_uses, 3); assert.ok(!web.output_config.format && ask.output_config.format && !ask.tools); assert.ok(ask.messages[0].content.includes('patch test')); for (const b of [web, ask]) assert.ok(!/Ρένα|Ψαλίδι/.test(JSON.stringify(b)), 'no names');
+  assert.ok(!(await a.state()).skills.some(s => s.name[0] === 'Βαφή μαλλιών'), 'nothing is saved yet');
+  await a.post('sector/look', {}); assert.equal(ai().slice(from).filter(x => x.body.tools).length, 1, 'the same search is not paid for twice');
+  assert.equal((await a.post('skills/many', { skills: r.skills.slice(0, 1), certs: r.certs, tidy: true })).added, 1); const D = await a.state(), s = D.skills.find(x => x.name[1] === 'Hair colouring'); assert.equal(s.practice.length, 2); assert.deepEqual(D.co.certs, r.certs); assert.ok(!D.skills.some(x => x.key === 'o1' && !x.off) && D.skills.some(x => x.key === 's1' && !x.off)); assert.equal(tasksFor(s.key, 1, s)[0][1], 'Watch one colouring from start to end.');
+  assert.equal((await A.eleni.post('sector/look', {})).status, 403); assert.equal((await A.eleni.post('skills/many', { skills: [] })).status, 403);
+});
+test('a skill in their own words is looked up, changed and saved in both languages', async () => {
+  let turn = 0; both({ web: b => ++turn === 1 ? { stop_reason: 'pause_turn', content: [{ type: 'text', text: 'Looking.' }] } : (assert.equal(b.messages.length, 2), found(src('https://ok.example/b', 'B'))), ask: () => SKILL('Θερμογραφία κτιρίων', 'Building thermography') });
+  const r = await A.boss.post('skills/look', { name: 'θερμογραφία' }); assert.equal(r.status, 200, JSON.stringify(r)); assert.equal(turn, 2); assert.equal(r.links.length, 1); assert.deepEqual(r.name, ['Θερμογραφία κτιρίων', 'Building thermography']);
+  const { links, status, ...x } = r; assert.equal((await A.boss.post('skills', { ...x, need: 1 })).status, 200); assert.equal((await A.boss.post('skills', { name: 'θερμογραφία ΚΤΙΡΊΩΝ' })).status, 409); let s = (await A.boss.state()).skills.find(s => s.name[1] === 'Building thermography'); assert.deepEqual([s.good[1], s.need, s.practice.length], ['Photo of the result', 1, 2]);
+  assert.equal((await A.boss.post(`skills/${s.id}`, { good: 'Photo of the result', safe: 'Μόνο με κράνος', practice: null })).status, 200); s = (await A.boss.state()).skills.find(q => q.id === s.id); assert.deepEqual([s.good[0], s.safe, s.practice], ['Φωτογραφία του αποτελέσματος', ['Μόνο με κράνος', 'Μόνο με κράνος'], undefined]); assert.ok(tasksFor(s.key, 1, s)[0][0].includes('φωτογραφία του αποτελέσματος'));
+  assert.equal((await A.boss.post('skills', { ready: named('Forklift driving').key })).status, 200); assert.ok((await A.boss.state()).skills.find(s => s.key === 'l3').safe[0].includes('άδεια'));
+  assert.equal((await A.boss.post('skills/look', { name: 'x' })).status, 400); assert.equal((await A.eleni.post('skills/look', { name: 'θερμογραφία' })).status, 403);
+});
+test('without a search the AI still answers, and it says so', async () => {
+  both({ web: () => [{ error: { message: 'web search is not enabled' } }, 400], ask: () => SKILL('Σκηνογραφία', 'Stage design') }); const r = await A.boss.post('skills/look', { name: 'Σκηνογραφία' }); assert.equal(r.status, 200, JSON.stringify(r)); assert.deepEqual(r.links, []);
+  both({ web: () => found(), ask: () => ({ nonsense: 1 }) }); assert.equal((await A.boss.post('skills/look', { name: 'Κάτι άσχετο' })).status, 502); delete answers['/claude/v1/messages'];
+});

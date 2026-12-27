@@ -3,12 +3,12 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { cfg, print, random, same } from './config.js';
 import { on, Oops, json, sendJson, cookies, address, limit, forget, text, signIn, notFound, noRight, site, id } from './http.js';
-import { createCompany } from './company.js';
+import { createCompany, sectorOf } from './company.js';
 import { createSandbox } from './sandbox.js';
 import { writeMail } from './mail.js';
 import { tell } from './tell.js';
 import { contact } from '../public/js/words.js';
-import { kindOf } from '../public/js/content.js';
+import { demoOf } from '../public/js/content.js';
 
 /* ---------- passwords ---------- */
 const scrypt = promisify(crypto.scrypt), COST = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
@@ -53,7 +53,7 @@ export async function whoIs(db, req) {
   const t = cookies(req)[COOKIE]; if (!t || t.length > 100) return null;
   return db.system(async q => {
     const r = await q.one(`SELECT s.id AS session, s.seen_at < now() - interval '1 hour' AS old, u.id AS user, u.login, u.email, u.name, u.lang, (u.verified_at IS NOT NULL OR ${!cfg.mailOn}) AS verified, u.google_id IS NOT NULL AS google, u.password <> '${NOPASS}' AS has_password, u.recovery IS NOT NULL AS recovery, u.ai_ok_at IS NOT NULL AS ai_ok, u.prefs,
-        m.id AS member, m.name AS member_name, m.title, m.manager, m.owner, m.left_at IS NOT NULL AS gone, c.id AS company, c.name AS company_name, c.type, c.sandbox, c.ai, c.badge_name, c.active_at IS NOT NULL AS active, c.created_at AS company_since
+        m.id AS member, m.name AS member_name, m.title, m.manager, m.owner, m.left_at IS NOT NULL AS gone, c.id AS company, c.name AS company_name, c.type, c.sector, c.certs, c.sandbox, c.ai, c.badge_name, c.active_at IS NOT NULL AS active, c.created_at AS company_since
       FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN members m ON m.id = s.member_id AND m.user_id = u.id LEFT JOIN companies c ON c.id = m.company_id WHERE s.id = $1 AND s.expires_at > now()`, [print(t)]);
     if (!r) return null;
     if (r.old) await q(`UPDATE sessions SET seen_at = now(), expires_at = now() + make_interval(days => $2) WHERE id = $1`, [r.session, DAYS]);
@@ -66,7 +66,7 @@ export async function whoIs(db, req) {
   });
 }
 const whoIsAgain = async (q, session) => { const r = await q.one(`SELECT s.id AS session, u.id AS user, u.login, u.email, u.name, u.lang, (u.verified_at IS NOT NULL OR ${!cfg.mailOn}) AS verified, u.google_id IS NOT NULL AS google, u.password <> '${NOPASS}' AS has_password, u.recovery IS NOT NULL AS recovery, u.ai_ok_at IS NOT NULL AS ai_ok, u.prefs,
-  m.id AS member, m.name AS member_name, m.title, m.manager AND m.left_at IS NULL AS manager, m.owner AND m.left_at IS NULL AS owner, m.left_at IS NOT NULL AS gone, c.id AS company, c.name AS company_name, c.type, c.sandbox, c.ai, c.badge_name, c.active_at IS NOT NULL AS active, c.created_at AS company_since
+  m.id AS member, m.name AS member_name, m.title, m.manager AND m.left_at IS NULL AS manager, m.owner AND m.left_at IS NULL AS owner, m.left_at IS NOT NULL AS gone, c.id AS company, c.name AS company_name, c.type, c.sector, c.certs, c.sandbox, c.ai, c.badge_name, c.active_at IS NOT NULL AS active, c.created_at AS company_since
   FROM sessions s JOIN users u ON u.id = s.user_id JOIN members m ON m.id = s.member_id JOIN companies c ON c.id = m.company_id WHERE s.id = $1`, [session]); return r; };
 
 /* ---------- one-time links ---------- */
@@ -110,7 +110,7 @@ export function routes(db) {
     limit(`signup ${address(c.req)}`, 8, 60);
     const b = await json(c.req), lang = b.lang === 'en' ? 'en' : 'el';
     const active = codeOk(b.code);
-    const company = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.'), type = kindOf(b.type);
+    const company = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.'), kind = sectorOf(b);
     const name = text(b.name, 80, 2, 'Γράψτε το όνομά σας.', 'Enter your name.'), title = text(b.title, 60), who = login(b.login);
     if (!isMail(who)) throw new Oops(400, 'Για την εταιρεία χρειάζεται email.', 'The company account needs an email.', 'login'); reserved(who, active && !!b.code);
     const password = goodPassword(b.password, who, name, company);
@@ -119,7 +119,7 @@ export function routes(db) {
     await db.system(async q => {
       if (await q.one(`SELECT 1 FROM users WHERE login = $1`, [who])) throw new Oops(409, 'Υπάρχει ήδη λογαριασμός με αυτό το email. Συνδεθείτε.', 'There is already an account with this email. Please sign in.', 'exists');
       const user = await q.val(`INSERT INTO users (login, email, name, password, lang, verified_at) VALUES ($1, $1, $2, $3, $4, NULL) RETURNING id`, [who, name, pw, lang]);
-      const { member } = await createCompany(q, { name: company, type, user, person: name, title, active }); if (!active) await tellOperators(q, company);
+      const { member } = await createCompany(q, { name: company, ...kind, user, person: name, title, active }); if (!active) await tellOperators(q, company);
       if (cfg.mailOn) await askToVerify(q, user, who, name, lang, site(c.req));
       await openSession(q, c.req, c.res, user, member);
     });
@@ -127,16 +127,16 @@ export function routes(db) {
   });
   on('POST /api/companies', async c => {                /* a second company for someone who already has an account */
     const me = c.me; if (!me || me.sandbox) throw signIn(); limit(`company ${me.user}`, 5, 1440);
-    const b = await json(c.req), name = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.');
+    const b = await json(c.req), name = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.'), kind = sectorOf(b);
     const active = codeOk(b.code), first = !await db.system(q => q.one(`SELECT 1 FROM members WHERE user_id = $1`, [me.user]));
     if (first && b.agree !== true) throw new Oops(400, 'Διαβάστε και αποδεχτείτε τους όρους.', 'Please read and accept the terms.', 'agree');
-    await db.system(async q => { const { member } = await createCompany(q, { name, type: kindOf(b.type), user: me.user, person: me.name, title: text(b.title, 60), active }); if (!active) await tellOperators(q, name); await q(`UPDATE sessions SET member_id = $2 WHERE id = $1`, [me.session, member]); });
+    await db.system(async q => { const { member } = await createCompany(q, { name, ...kind, user: me.user, person: me.name, title: text(b.title, 60), active }); if (!active) await tellOperators(q, name); await q(`UPDATE sessions SET member_id = $2 WHERE id = $1`, [me.session, member]); });
     sendJson(c.req, c.res);
   });
   on('POST /api/try', async c => {                      /* the invented team of ten */
     limit(`try ${address(c.req)}`, 60, 60);
     const b = await json(c.req), lang = b.lang === 'en' ? 'en' : 'el';
-    await db.system(async q => { const { user, member } = await createSandbox(q, kindOf(b.type), lang, b.side === 'me' ? 'nikos' : 'giorgos'); await openSession(q, c.req, c.res, user, member); });
+    await db.system(async q => { const { user, member } = await createSandbox(q, demoOf(b.type), lang, b.side === 'me' ? 'nikos' : 'giorgos'); await openSession(q, c.req, c.res, user, member); });
     sendJson(c.req, c.res);
   });
 

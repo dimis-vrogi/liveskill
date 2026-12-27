@@ -28,6 +28,7 @@ export const cfg = {
     claude: env('ANTHROPIC_API_KEY'), openai: env('OPENAI_API_KEY'), model: env('AI_MODEL'),
     claudeUrl: env('ANTHROPIC_URL', 'https://api.anthropic.com'), openaiUrl: env('OPENAI_URL', 'https://api.openai.com'),
     perPerson: +env('AI_PER_PERSON_A_DAY', '20'), total: +env('AI_TOTAL_A_DAY', '500'),
+    searches: +env('AI_RESEARCH_A_DAY', '100'),                    /* how many answers a day may look at the web first. 0 turns it off */
   },
   google: { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), authUrl: env('GOOGLE_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth'), tokenUrl: env('GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token') },
   slack: { id: env('SLACK_CLIENT_ID'), secret: env('SLACK_CLIENT_SECRET'), signing: env('SLACK_SIGNING_SECRET'), url: env('SLACK_URL', 'https://slack.com') },

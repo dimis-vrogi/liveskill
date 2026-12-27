@@ -230,3 +230,11 @@ input[type=search]{appearance:none;width:100%;min-height:50px;padding:10px 14px;
 @media(max-width:560px){.plan li{grid-template-columns:24px minmax(0,1fr) 40px}.plan li>.chip,.plan li>.btn{grid-column:2;grid-row:2;justify-self:start}.plan .x{grid-column:3;grid-row:1}}
 .ownstep{display:grid;gap:10px 12px;align-items:end;padding-top:14px;border-top:1px solid var(--line)}@media(min-width:760px){.ownstep{grid-template-columns:minmax(0,1fr) 170px auto}}.ownstep .err{grid-column:1/-1}.ownstep .err:empty{display:none}
 .wish{display:grid;gap:6px}.wish>div{display:flex;flex-wrap:wrap;gap:8px}.wish input{flex:1 1 240px;width:auto}
+/* "More…": the sector, the ready skills and what the AI proposes */
+.sector{max-width:560px}.join{display:flex;flex-wrap:wrap;gap:8px}.join input{flex:1 1 220px;width:auto}
+.offer{display:grid;gap:0}.offer li{border-top:1px solid var(--line)}.offer li:first-child{border-top:0}.offer label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 12px;align-items:start;margin:0;padding:11px 0;font-weight:400;cursor:pointer}.offer input,.tick input{width:20px;height:20px;margin:2px 0 0;accent-color:light-dark(#0f6582,#63d3e8)}.offer span{display:grid;gap:2px;line-height:1.4}.offer em{font-style:normal;font-size:14px;color:var(--mut)}
+@media(min-width:900px){#adapt .offer{grid-template-columns:1fr 1fr;gap:0 36px}#adapt .offer li:nth-child(2){border-top:0}}
+.tick{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;align-items:start;margin:0;font-weight:600;cursor:pointer}
+.help{display:grid;gap:10px;justify-items:start;padding:14px 16px}.help #sw:empty{display:none}
+.lib{display:grid;max-height:46vh;overflow:auto;border-block:1px solid var(--line)}.from-web a{overflow-wrap:anywhere}
+.also{margin-top:36px;display:grid;gap:8px}.also h3{margin:0}

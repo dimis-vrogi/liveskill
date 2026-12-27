@@ -1,7 +1,8 @@
 /* Suggestions without AI: which skills to build and what to do about them, worked out by plain rules.
    They read what someone wrote, the person's own record, and how many people can do each job. The AI answers in the same shape (src/suggest.js).
    Nothing here touches the page, so the tests can run it. Texts are ['ελληνικά', 'English']. */
-import { TASKS, tasksFor, COURSES } from './content.js';
+import { TASKS, tasksFor, COURSES, TYPES, KINDS } from './content.js';
+import { SECTORS } from './sectors.js';
 import { flat, dot } from './words.js';
 
 /* How people write about each skill: the beginnings of words, small, without accents, with σ at the end. A space at the end means the whole word. */
@@ -51,7 +52,11 @@ export const MORE = {
     { key: 'z5', name: ['Ταχύτητα εφαρμογής', 'Application speed'], good: ['Μέτρηση πριν και μετά', 'A measurement before and after'], words: ['ταχυτ', 'αργει', 'αργη', 'slow', 'speed', 'performance'] },
   ],
 };
-export const moreOf = key => Object.values(MORE).flat().find(x => x.key === key);
+for (const [k, x] of Object.entries(SECTORS)) MORE[k] = x.more;
+/* every ready skill of every sector, to pick from: [{ key, type, name, good, safe, words }] */
+export const LIBRARY = KINDS.flatMap(type => [...MORE[type], ...TYPES[type].skills.map(s => ({ ...s, key: s.id }))].map(s => ({ ...s, type })));
+export const moreOf = key => LIBRARY.find(x => x.key === key);
+export const named = name => LIBRARY.find(x => x.name.some(n => flat(n) === flat(name)));
 
 /* What people often want. The ones with say are offered as ready sentences under the field. leaving: somebody is about to go. */
 export const WANTS = {
@@ -93,6 +98,7 @@ export const WANTS = {
     ],
   },
 };
+for (const [k, x] of Object.entries(SECTORS)) WANTS[k] = x.wants;
 const LEAVING = ['φευγ', 'φυγει', 'φυγουν', 'αποχωρ', 'συνταξ', 'παραιτ', 'leav', 'retir', 'resign'];
 
 const pad = x => ` ${flat(x).replace(/[^\p{L}\p{N}/]+/gu, ' ')} `;
@@ -141,7 +147,7 @@ export function ideas(w, asked = []) {
 
 /* what to do to reach a level, as separate steps */
 export function way(w, s, to, days) {
-  const who = alone(w, s, w.me).concat(Object.entries(w.can[s.id] || {}).filter(([id, n]) => n >= to && n < 2 && id !== w.me)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => w.names[id]).filter(Boolean), course = COURSES.find(c => c.s.includes(s.key)), task = tasksFor(s.key, to), last = Math.max(21, days - 14);
+  const who = alone(w, s, w.me).concat(Object.entries(w.can[s.id] || {}).filter(([id, n]) => n >= to && n < 2 && id !== w.me)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => w.names[id]).filter(Boolean), course = COURSES.find(c => c.s.includes(s.key)), task = tasksFor(s.key, to, s), last = Math.max(21, days - 14);
   return [
     { days: 7, skill: s.id, text: task[0] },
     who.length && to < 3 && { days: 12, skill: s.id, text: [dot(`Ζήτησε να δουλέψετε μαζί μία φορά. ${who.length > 1 ? 'Το ξέρουν' : 'Το ξέρει'} ήδη: ${who.join(', ')}`), dot(`Ask to work together once. ${who.length > 1 ? 'They already know it' : 'Already knows it'}: ${who.join(', ')}`)] },
@@ -161,7 +167,7 @@ export function suggest(w, side, text = '', months = 3) {
     const list = hit.length || more.length ? hit : ideas(w), main = r.empty && w.goals[0] && w.skills.find(s => s.id === w.goals[0].s), last = Math.max(21, days - 14);
     out.skills = [...list.slice(0, 3 - more.length).map(x => ({ id: x.s.id, to: x.to, why: x.why })), ...more.map(m => fresh(m, ['Ταιριάζει με αυτό που έγραψες, αλλά δεν είναι ακόμη στη λίστα της εταιρείας.', 'It fits what you wrote, but it is not on the company’s list yet.']))];
     const first = main ? { s: main, to: w.goals[0].n } : list[0], second = list.find(x => x.s !== first?.s);
-    if (first) out.steps = [...way(w, first.s, first.to, days).filter((x, i, all) => !(x.spare && second && all.length > 4)), ...(second ? [{ days: Math.min(35, days - 1), skill: second.s.id, text: tasksFor(second.s.key, second.to)[0] }] : [])];
+    if (first) out.steps = [...way(w, first.s, first.to, days).filter((x, i, all) => !(x.spare && second && all.length > 4)), ...(second ? [{ days: Math.min(35, days - 1), skill: second.s.id, text: tasksFor(second.s.key, second.to, second.s)[0] }] : [])];
     else for (const m of more) out.steps = [TASKS[1][0], TASKS[1][1], ['Γράψε σε μία σελίδα τι έμαθες και δείξε το στον υπεύθυνό σου.', 'Write one page on what you learned and show it to your manager.']].map((x, i) => ({ days: [7, 14, last][i], text: x.map((y, j) => `${m.name[j]}: ${low(y)}`) }));
     out.steps = out.steps.sort((a, b) => a.days - b.days).slice(0, 5); return out;
   }

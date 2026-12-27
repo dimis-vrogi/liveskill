@@ -81,7 +81,7 @@ export function routes(db) {
   on('GET /api/import/template', async c => {
     const me = manager(c); limit(`template ${me.user}`, 60, 60); const L = me.lang === 'en' ? 1 : 0;
     const file = await db.tx(who(c), async q => template(L, {
-      type: me.type, company: me.company_name, people: await q(`SELECT id, name, title, email FROM members WHERE left_at IS NULL ORDER BY owner DESC, created_at, name`), skills: await q(`SELECT id, name_el, name_en, tech FROM skills WHERE archived_at IS NULL ORDER BY tech DESC, pos, created_at`),
+      type: me.type, usual: me.certs, company: me.company_name, people: await q(`SELECT id, name, title, email FROM members WHERE left_at IS NULL ORDER BY owner DESC, created_at, name`), skills: await q(`SELECT id, name_el, name_en, tech FROM skills WHERE archived_at IS NULL ORDER BY tech DESC, pos, created_at`),
       levels: await q(`SELECT member_id, skill_id, start FROM levels WHERE start IS NOT NULL`), certs: await q(`SELECT c.name, c.issued, c.expires, c.kept, m.name AS person FROM certs c JOIN members m ON m.id = c.member_id WHERE c.removed_at IS NULL AND m.left_at IS NULL ORDER BY m.name, c.name`),
     }));
     const name = ['LiveSkill ομάδα', 'LiveSkill team'][L];

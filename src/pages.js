@@ -2,7 +2,7 @@
 import { cfg } from './config.js';
 import { on, send, redirect, site, body, limit, address, sendFile } from './http.js';
 import { esc, icon, drawing } from '../public/js/art.js';
-import { TYPES, KINDS, LEVELS, kindOf } from '../public/js/content.js';
+import { TYPES, KINDS, LEVELS, DEMOS, demoOf } from '../public/js/content.js';
 import { SAMPLE, PEOPLE, startOf } from './sample.js';
 import { openSession } from './auth.js';
 import { createSandbox } from './sandbox.js';
@@ -36,7 +36,7 @@ function home(L, me, base) {
   const stairs = `<ol class="stairs">${[1, 2, 3].map(i => `<li class="${i < 3 ? 'on' : 'to'}" style="--h:${[0, 42, 66, 86][i]}%;--c:${['', '#c9ecf5', '#8fdcee', 'transparent'][i]}"><b>${i}</b><span>${H(LEVELS[i])}</span></li>`).join('')}</ol>`;
   const trial = (type, side, label, cls = 'btn line') => `<form method="post" action="/try"><input type="hidden" name="type" value="${type}"><input type="hidden" name="side" value="${side}"><input type="hidden" name="lang" value="${t('el', 'en')}"><button class="${cls}">${label}</button></form>`;
   const signup = `/signup?lang=${t('el', 'en')}`;
-  const types = KINDS.map(k => { const T = TYPES[k]; return `<div><h3>${H(T.name)}</h3><dl><div><dt>${t('Δεξιότητες', 'Skills')}</dt><dd>${T.skills.slice(0, 6).map(s => H(s.name)).join(', ')}</dd></div><div><dt>${t('Πιστοποιητικά', 'Certificates')}</dt><dd>${T.certs.slice(0, 4).map(x => H(x)).join(', ')}</dd></div><div><dt>${t('Συνηθισμένη απόδειξη', 'Usual proof')}</dt><dd>${H(T.usual)}</dd></div><div><dt>${t('Ποιος επιβεβαιώνει', 'Who confirms')}</dt><dd>${H(T.confirms)}</dd></div><div><dt>${t('Υπενθυμίσεις', 'Reminders')}</dt><dd>${H(T.remind)}</dd></div></dl>${trial(k, 'co', t('Δοκιμάστε αυτή την ομάδα', 'Try this team'))}</div>`; }).join('');
+  const types = DEMOS.map(k => { const T = TYPES[k]; return `<div><h3>${H(T.name)}</h3><dl><div><dt>${t('Δεξιότητες', 'Skills')}</dt><dd>${T.skills.slice(0, 6).map(s => H(s.name)).join(', ')}</dd></div><div><dt>${t('Πιστοποιητικά', 'Certificates')}</dt><dd>${T.certs.slice(0, 4).map(x => H(x)).join(', ')}</dd></div><div><dt>${t('Συνηθισμένη απόδειξη', 'Usual proof')}</dt><dd>${H(T.usual)}</dd></div><div><dt>${t('Ποιος επιβεβαιώνει', 'Who confirms')}</dt><dd>${H(T.confirms)}</dd></div><div><dt>${t('Υπενθυμίσεις', 'Reminders')}</dt><dd>${H(T.remind)}</dd></div></dl>${trial(k, 'co', t('Δοκιμάστε αυτή την ομάδα', 'Try this team'))}</div>`; }).join('');
   const gain = (h, list) => `<div><h3>${h}</h3><ul>${list.map(([b, x]) => `<li><b>${b}</b><span class="mut">${x}</span></li>`).join('')}</ul></div>`;
   const faq = [
     [t('Πόσο κοστίζει;', 'What does it cost?'), t('Δεν ζητάμε κάρτα και δεν χρεώνεται τίποτα αυτόματα. Αν υπάρξει χρέωση αργότερα, τη συμφωνούμε πρώτα γραπτώς μαζί σας.', 'We don’t ask for a card and nothing is charged automatically. If there is a charge later, we agree it with you in writing first.')],
@@ -69,7 +69,7 @@ function home(L, me, base) {
     [t('Επιβεβαιωμένες δεξιότητες', 'Confirmed skills'), 1, 1], [t('Στόχοι', 'Goals'), 1, 1], [t('Πιστοποιητικά', 'Certificates'), 1, 1], [t('Προπονητής, προτάσεις και πρόοδος', 'Coach, suggestions and progress'), 1, 0], [t('Αποδείξεις που δεν επιβεβαιώθηκαν', 'Proofs that were not confirmed'), 1, 0],
   ].map(r => `<tr><th scope="row">${r[0]}</th><td>${r[1] ? yes : no}</td><td>${r[2] ? yes : no}</td></tr>`).join('')}</tbody></table><div class="mine stack"><p>${t('Μια απόδειξη που περιμένει τη βλέπει μόνο ο συνάδελφος που μπορεί να την επιβεβαιώσει.', 'A proof that is waiting is seen only by the colleague who can confirm it.')}</p><p>${t('Αυτό δεν είναι μόνο υπόσχεση. Η ίδια η βάση δεδομένων αρνείται να δώσει στην εταιρεία τα υπόλοιπα.', 'This is more than a promise. The database itself refuses to give the company the rest.')}</p></div></div></section>
   <section class="band never"><h2>${t('Τι δεν κάνει ποτέ', 'What it never does')}</h2><ul><li>${t('Δεν διαβάζει μηνύματα ή email στο παρασκήνιο.', 'It doesn’t read messages or email in the background.')}</li><li>${t('Δεν δείχνει στην εταιρεία βαθμό από AI.', 'It doesn’t show the company an AI score.')}</li><li>${t('Δεν κατατάσσει τους συναδέλφους.', 'It doesn’t rank colleagues.')}</li></ul></section>
-  <section class="band"><h2>${t('Προσαρμόζεται στην εταιρεία σας', 'It adapts to your company')}</h2><div class="types">${types}</div></section>
+  <section class="band"><h2>${t('Προσαρμόζεται στην εταιρεία σας', 'It adapts to your company')}</h2><div class="types">${types}</div><div class="mine also"><h3>${t('Έτοιμες λίστες και για άλλους κλάδους', 'Ready lists for other sectors too')}</h3><p>${KINDS.filter(k => !DEMOS.includes(k) && k !== 'other').map(k => H(TYPES[k].name)).join(', ')}.</p><p>${t('Δεν βλέπετε τον δικό σας; Τον γράφετε με δικά σας λόγια και προσαρμόζετε τη λίστα.', 'Don’t see yours? Write it in your own words and adapt the list.')}</p><p><a href="${signup}&type=other">${t('Ξεκινήστε με τον δικό σας κλάδο', 'Start with your own sector')}</a></p></div></section>
   <section class="band faq" style="padding-top:0"><h2>${t('Συχνές ερωτήσεις', 'Common questions')}</h2>${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</section>
   <section class="band last"><h2>${t('Ξεκινήστε με τους ανθρώπους που έχετε', 'Start with the people you have')}</h2><p>${t('Ο λογαριασμός ανοίγει αμέσως, με έτοιμη λίστα δεξιοτήτων για τη δουλειά σας.', 'Your account opens at once, with a ready skill list for your kind of work.')}</p><a class="btn" href="${signup}">${t('Δημιουργήστε λογαριασμό', 'Create an account')}</a></section></main>${foot(L)}</body></html>`;
 }
@@ -93,7 +93,7 @@ export function routes(db) {
   on('POST /try', async c => {                          /* the "try it" buttons on the front page */
     limit(`try ${address(c.req)}`, 60, 60); const f = new URLSearchParams((await body(c.req, 2000)).toString()), L = f.get('lang') === 'en' ? 'en' : 'el', side = f.get('side') === 'me' ? 'nikos' : 'giorgos';
     if (c.me && !c.me.sandbox) return redirect(c.req, c.res, '/app');          /* someone with an account stays signed in */
-    await db.system(async q => { const { user, member } = await createSandbox(q, kindOf(f.get('type')), L, side); await openSession(q, c.req, c.res, user, member); });
+    await db.system(async q => { const { user, member } = await createSandbox(q, demoOf(f.get('type')), L, side); await openSession(q, c.req, c.res, user, member); });
     redirect(c.req, c.res, side === 'nikos' ? '/app/today' : '/app/home');
   });
   on('GET /b/:token', async c => {

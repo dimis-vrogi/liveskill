@@ -5,7 +5,7 @@ import { on, Oops, json, sendJson, text, id } from './http.js';
 import { ask, allow } from './ai.js';
 import { member, who } from './company.js';
 import { hider } from './hide.js';
-import { LEVELS, TYPES } from '../public/js/content.js';
+import { LEVELS, sectorName } from '../public/js/content.js';
 
 /* what the coach and the suggestions know about one person */
 export async function facts(q, me, L, skill, days) {
@@ -13,7 +13,7 @@ export async function facts(q, me, L, skill, days) {
   const goals = await q(`SELECT g.level, g.due, g.how, s.name_el, s.name_en FROM goals g JOIN skills s ON s.id = g.skill_id WHERE g.member_id = mem() AND g.reached_at IS NULL AND g.dropped_at IS NULL ORDER BY g.due`);
   const proofs = await q(`SELECT p.sent_at::date AS day, p.level, p.state, p.note, p.ref, p.feedback, p.by_title, s.name_el, s.name_en FROM proofs p JOIN skills s ON s.id = p.skill_id WHERE p.member_id = mem() AND p.state <> 'void' AND p.sent_at > now() - make_interval(days => $1) ORDER BY p.sent_at DESC LIMIT 25`, [days || 365]);
   const certs = await q(`SELECT name, expires FROM certs WHERE member_id = mem() AND removed_at IS NULL AND (expires IS NULL OR expires >= today())`), about = levels.find(s => s.id === skill) || (skill && await q.one(`SELECT name_el, name_en, safe_el, safe_en FROM skills WHERE id = $1`, [skill])), state = { ok: 'confirmed', wait: 'waiting for confirmation', back: 'sent back, not confirmed' };
-  return `Job title: ${me.title || 'not given'}. Kind of company: ${TYPES[me.type].name[1]}. Today: ${new Date().toISOString().slice(0, 10)}.
+  return `Job title: ${me.title || 'not given'}. Kind of company: ${sectorName(me.type, me.sector)[1]}. Today: ${new Date().toISOString().slice(0, 10)}.
 Levels mean: 0 ${lv[0]}, 1 ${lv[1]}, 2 ${lv[2]}, 3 ${lv[3]}.
 Skills and levels: ${levels.map(s => `${n(s)} ${s.level}`).join('; ') || 'none yet'}.
 Goals: ${goals.map(g => `${n(g)} to level ${g.level} by ${g.due}, plan: ${g.how}`).join('; ') || 'none'}.

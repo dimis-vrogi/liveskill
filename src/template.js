@@ -25,7 +25,7 @@ function sheet({ cols, rows, freeze, rules = '', looks = '' }) {
 const rule = (attrs, ref, one, two, title, say) => `<dataValidation ${attrs} allowBlank="1" showInputMessage="1"${say ? ` showErrorMessage="1" errorTitle="${esc(title)}" error="${esc(say)}"` : ''} sqref="${ref}"><formula1>${one}</formula1>${two ? `<formula2>${two}</formula2>` : ''}</dataValidation>`;
 const rules = list => `<dataValidations count="${list.length}">${list.join('')}</dataValidations>`;
 
-export function template(L, { type, company, people, skills, levels, certs }) {
+export function template(L, { type, company, people, skills, levels, certs, usual = [] }) {
   const t = (el, en) => [el, en][L], LAST = 301, names = [t('Οδηγίες', 'Instructions'), t('Άτομα', 'People'), t('Πιστοποιητικά', 'Certificates'), t('Επίπεδα', 'Levels')], list = `'${names[1]}'!`;
   const line = (x, s = 6, h) => ({ h, cells: [[x, s]] });
   const help = sheet({ cols: [{ w: 96 }], rows: [
@@ -37,7 +37,7 @@ export function template(L, { type, company, people, skills, levels, certs }) {
     line(''), line(t('Όσα επιβεβαιώθηκαν με αποδείξεις δεν αλλάζουν από το αρχείο. Ό,τι σβήσετε εδώ μένει στο LiveSkill.', 'What was confirmed with proofs does not change from this file. Whatever you delete here stays in LiveSkill.'))] });
   const crew = sheet({ freeze: 1, cols: [{ w: 30 }, { w: 28 }, { w: 34, s: 8 }], rows: [{ h: 24, cells: [t('Ονοματεπώνυμο', 'Full name'), t('Θέση', 'Job title'), t('Email ή κινητό', 'Email or mobile')].map(x => [x, 1]) }, ...people.map(p => ({ cells: [[p.name], [p.title], [p.email, 8]] }))] });
 
-  const ready = TYPES[type].certs.map(x => x[L]).filter(x => !/[",]/.test(x)); let some = ''; for (const x of ready) if ((some + x).length < 240) some += (some ? ',' : '') + x;
+  const ready = (usual.length ? usual : TYPES[type].certs).map(x => x[L]).filter(x => !/[",]/.test(x)); let some = ''; for (const x of ready) if ((some + x).length < 240) some += (some ? ',' : '') + x;
   const papers = sheet({ freeze: 1, cols: [{ w: 30 }, { w: 36 }, { w: 14, s: 2 }, { w: 14, s: 2 }, { w: 30 }], rows: [{ h: 24, cells: [t('Ονοματεπώνυμο', 'Full name'), t('Πιστοποιητικό ή άδεια', 'Certificate or licence'), t('Εκδόθηκε', 'Issued'), t('Λήγει', 'Expires'), t('Πού φυλάσσεται', 'Where it is kept')].map(x => [x, 1]) },
     ...(certs.length ? certs.map(c => ({ cells: [[c.person], [c.name], [c.issued && { day: c.issued }, 2], [c.expires && { day: c.expires }, 2], [c.kept]] })) : [{ cells: [[t('Παράδειγμα: Νίκος Γεωργίου', 'Example: Nikos Georgiou'), 3], [ready.at(-2), 3], [{ day: '2025-03-15' }, 4], [{ day: '2028-03-15' }, 4], [t('Φάκελος προσωπικού', 'Staff folder'), 3]] }])],
     rules: rules([rule('type="list"', 'A2:A1000', `${esc(list)}$A$2:$A$${LAST}`), rule('type="list"', 'B2:B1000', `"${esc(some)}"`), rule('type="date" operator="greaterThan"', 'C2:D1000', serial('1950-01-01'), '', t('Ημερομηνία', 'Date'), t('Γράψτε μια ημερομηνία, π.χ. 15/3/2028, ή αφήστε το κενό.', 'Enter a date, e.g. 15/3/2028, or leave it empty.'))]) });

@@ -1,6 +1,7 @@
 /* Starts the app: which page to show, what every button does, and keeping the page up to date. */
 import { S, D, $, $$, t, L, H, esc, icon, many, me, mine, skill, person, team, forMe, at, gap, api, toast, save, remember, dot, flat } from './core.js';
 import { kindOf } from './content.js';
+import { sectorSeen, sectorOf, lookSector, chosen, lookSkill, skillValues, sift, isOurs } from './more.js';
 import { ME } from './me.js';
 import { CO, paper, file, csv, summary, periods, history, fillBar } from './co.js';
 import { DASH, bell } from './dash.js';
@@ -96,7 +97,7 @@ async function loadSummary() { const s = S.sum; try { s.data = await api(`summar
 /* ---------- talking to the server ---------- */
 async function reload() {
   const d = await api('state'), other = S.D && (S.D.me.member !== d.me.member || S.D.me.user !== d.me.user);
-  if (other) Object.assign(S, { thread: [], past: undefined, about: null, sum: null, hist: null, fill: null, more: false, imp: null, sug: {}, shown: {}, wished: null }); if (S.sum) S.sum = { ...S.sum, data: null };
+  if (other) Object.assign(S, { thread: [], past: undefined, about: null, sum: null, hist: null, fill: null, more: false, imp: null, sug: {}, shown: {}, wished: null, look: {} }); if (S.sum) S.sum = { ...S.sum, data: null };
   S.D = { skills: [], people: [], lev: {}, start: {}, can: {}, proofs: [], goals: [], teamGoals: [], certs: [], badges: [], asks: [], count: {}, steps: [], tips: {}, ...d }; S.lang = d.me.lang; S.checked = !!(d.co && remember('checked ' + d.co.since)); remember('lang', S.lang); S.at = Date.now();
 }
 function fail(e) { if (e.code === 'signin') { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; return; } toast(e.message); }
@@ -160,7 +161,7 @@ const DO = {
   addstep: d => addSteps(planned(S.side, +d.i)), addsteps: () => addSteps(planned(S.side)),
   dropstep: d => { const x = D().steps.find(s => s.id === d.id); act(`steps/${d.id}/remove`, {}, null, { then: () => x.wish ? toast(t('Η πρόταση αφαιρέθηκε.', 'The suggestion was removed.')) : toast(t('Το βήμα διαγράφηκε.', 'The step was deleted.'), () => act('steps', { side: x.side, steps: [{ text: x.text, due: x.due, skill: x.s, course: x.course }] }, t('Το βήμα επέστρεψε.', 'The step is back.'))) }); },
   wish: d => { const name = L(S.shown.me.skills[+d.i].name); act('wish', { name }, t('Στάλθηκε στον υπεύθυνο, με το όνομά σου.', 'Sent to your manager, with your name.'), { then: () => { (S.wished ??= new Set()).add(flat(name)); draw(true); } }); },
-  addskill: d => { const x = S.shown.co.skills[+d.i]; addSkill(newSkill(L(x.name), L(x.good))); }, addwish: d => addSkill(newSkill(D().steps.find(s => s.id === d.id).wish)),
+  addskill: d => { const x = S.shown.co.skills[+d.i]; bringSkill(newSkill(L(x.name), L(x.good))); }, addwish: d => bringSkill(newSkill(D().steps.find(s => s.id === d.id).wish)),
   forget: async () => { await act('coach/clear', {}); S.thread = []; S.past = 0; draw(true); toast(t('Η συνομιλία διαγράφηκε.', 'The conversation was deleted.')); },
   record: () => { save(`LiveSkill ${cleanName(me().name)}.html`, file(t('Αρχείο δεξιοτήτων', 'Skills record'), [paper(person(mine()))]), 'text/html'); },
   unbadge: d => act(`badges/${d.id}/remove`, {}, t('Το σήμα αποσύρθηκε. Ο σύνδεσμος δεν ανοίγει πια.', 'The badge was withdrawn. Its link no longer opens.')),
@@ -182,6 +183,7 @@ const DO = {
     try { for (const [id, levels] of list) { await api(`people/${id}/levels`, { levels }); delete S.fill[id]; } S.fill = null; await reload(); draw(); toast(t('Τα επίπεδα αποθηκεύτηκαν.', 'The levels were saved.')); } catch (e) { b.disabled = false; toast(e.message); }
   },
   dropteam: d => act(`team-goals/${d.id}/remove`, {}, t('Ο ομαδικός στόχος διαγράφηκε.', 'The team goal was deleted.')),
+  looksector: () => lookSector(redraw), nolook: () => { S.look = {}; draw(true); }, lookskill: (d, b) => lookSkill(b, b.form?.dataset.id), ownskill: () => { const name = $('#lq')?.value.trim() || ''; openDialog('ownskill', { name }); },
   dropskill: d => act(`skills/${d.id}/remove`, {}, null, { then: () => toast(t('Η δεξιότητα αφαιρέθηκε.', 'Skill removed.'), () => DO.backskill(d)) }), backskill: d => act(`skills/${d.id}/restore`, {}, t('Η δεξιότητα επέστρεψε.', 'The skill is back.')),
   erase: d => act(`people/${d.id}/delete`, {}, t('Διαγράφηκε από τη λίστα.', 'Removed from the list.')), back: d => act(`people/${d.id}/back`, {}, t('Επέστρεψε στην ομάδα.', 'Back in the team.')),
   invite: d => act(`people/${d.id}/invite`, {}, null, { then: r => openDialog('invite', { id: d.id, url: r.url }) }),
@@ -206,18 +208,19 @@ document.addEventListener('click', e => {
 });
 $('#dlg').addEventListener('close', () => { S.open = null; });
 /* keep what was typed on a sign-in page when the language changes */
-function keepForm(work) { const v = $$('#view form input').map(x => [x.id, x.value, x.checked]); work(); for (const [id, value, on] of v) { const x = id && document.getElementById(id); if (x && !x.readOnly) { x.value = value; x.checked = on; } } }
+function keepForm(work) { const v = $$('#view form input, #view form select').map(x => [x.id, x.value, x.checked]); work(); for (const [id, value, on] of v) { const x = id && document.getElementById(id); if (x && !x.readOnly) { x.value = value; x.checked = on; } } if ($('#type')) $('#ready').innerHTML = ready(sectorSeen('type')); }
 
 document.addEventListener('change', async e => {
   const x = e.target;
-  if (x.name === 'pk') proofKind(); if (x.id === 'ps' || x.name === 'pl') proofLevel(); if (x.id === 'gs') goalHint(); if (x.id === 'ts' || x.name === 'tl') teamHint();
+  if (x.name === 'pk') proofKind(); if (x.id === 'ps' || x.name === 'pl') proofLevel(); if (x.id === 'gs' && x.value !== 'more') goalHint(); if (x.id === 'ts' || x.name === 'tl') teamHint();
   if (x.name === 'how') { $('#one').hidden = x.value !== 'one'; $('#many').hidden = x.value === 'one'; }
-  if (x.name === 'type') { S.type = x.value; $('#ready').innerHTML = ready(x.value); }
+  if (x.id === 'type') { S.type = x.value; $('#ready').innerHTML = ready(sectorSeen('type')); if (x.value === 'other') $('#type-own').focus(); }
+  if (x.id === 'gs' && x.value === 'more') { openDialog('askskill', {}); return; }
   if (x.id === 'about') S.about = x.value;
   if (x.id === 'as') { await act('switch', { member: x.value }); go('/app'); }
   if (x.id === 'aud') { S.audit = x.value; draw(true); }
   if (x.id === 'sumwho') go(`/app/summary?member=${x.value}`); if (x.id === 'sumper') { const [from, to] = x.value.split(' '); S.sum = { member: S.sum.member, from, to }; draw(true); }
-  if (x.name === 'ty') act('company', { type: x.value }, t('Ο τύπος άλλαξε. Ό,τι έχει ήδη χρησιμοποιηθεί έμεινε στη λίστα.', 'The type changed. Everything already in use stayed on the list.'));
+  if (x.id === 'ty') { sectorSeen('ty'); if (x.value === 'other') $('#ty-own').focus(); else saveSector(); }
   if (x.name === 'lang') { if (x.value !== S.lang) DO.lang(); }
   if (x.dataset.pref === 'ai') act('me', { aiOk: x.checked }, x.checked ? t('Οι απαντήσεις AI άνοιξαν.', 'AI answers are on.') : t('Οι απαντήσεις AI έκλεισαν.', 'AI answers are off.')); else if (x.dataset.pref) act('me', { prefs: { [x.dataset.pref]: x.checked } }, t('Αποθηκεύτηκε.', 'Saved.'));
   if (x.dataset.co) act('company', { [x.dataset.co]: x.checked }, t('Αποθηκεύτηκε.', 'Saved.'));
@@ -236,6 +239,10 @@ document.addEventListener('change', async e => {
 /* ---------- suggestions ---------- */
 async function suggestNow(side) { const page = side === 'co' ? 'advice' : 'ideas'; if (S.view !== page) go('/app/' + page); await askNow(side, () => { if (S.view === page) draw(true); }); showFound(); }
 function addSteps(list) { if (list.length) act('steps', { side: S.side, steps: list }, r => r.added === 1 ? t('Μπήκε στο πλάνο.', 'Added to the plan.') : t(`Μπήκαν στο πλάνο: ${r.added}.`, `Added to the plan: ${r.added}.`)); }
+const saveSector = () => { S.look = {}; return act('company', sectorOf('ty'), t('Ο κλάδος άλλαξε. Ό,τι έχει ήδη χρησιμοποιηθεί έμεινε στη λίστα.', 'The sector changed. Everything already in use stayed on the list.')); };
+const redraw = () => { if (S.view === 'skill-list') draw(true); };
+/* one of ours goes straight in. Anything else first gets its proof, safety rule and practice */
+const bringSkill = x => x.ready ? addSkill(x) : openDialog('ownskill', x);
 const addSkill = x => act('skills', x, null, { then: () => toast(t('Προστέθηκε στη λίστα. Βάλτε και ποιος την κάνει σήμερα.', 'Added to the list. Enter who does it today as well.'), () => DO.fill(), t('Συμπλήρωση', 'Fill in')) });
 function tick(box) {
   const x = D().steps.find(s => s.id === box.dataset.step), done = box.checked;
@@ -248,7 +255,7 @@ for (const kind of ['dragover', 'dragleave', 'drop']) document.addEventListener(
   if (S.view !== 'import' || !$('#drop')) return; e.preventDefault(); const on = kind === 'dragover' && !!e.target.closest?.('#drop, #view'); $('#drop').classList.toggle('over', on); if (kind === 'drop' && e.dataTransfer?.files[0]) bringIn(e.dataTransfer.files[0]);
 });
 const linkName = u => { try { const x = new URL(u.trim()), g = x.pathname.match(/\/(pull|issues)\/(\d+)/), j = x.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i) || x.search.match(/selectedIssue=([A-Z][A-Z0-9_]*-\d+)/i); return !/^https?:$/.test(x.protocol) ? '' : /(^|\.)github\.com$/.test(x.hostname) && g ? `GitHub, ${g[1] === 'pull' ? 'PR' : 'issue'} ${g[2]}` : j ? `Jira, ${j[1].toUpperCase()}` : x.hostname; } catch { return ''; } };
-document.addEventListener('input', e => { if (e.target.id === 'wt') typed(e.target.form.dataset.side, e.target.value); if (e.target.id === 'fq') found(e.target.value); if (e.target.id === 'pu') { const n = linkName(e.target.value); $('#pw').textContent = n ? `${t('Αναγνωρίστηκε', 'Recognised')}: ${n}` : $('#pw').dataset.hint; } });
+document.addEventListener('input', e => { if (e.target.id === 'wt') typed(e.target.form.dataset.side, e.target.value); if (e.target.id === 'fq') found(e.target.value); if (e.target.id === 'lq') sift(e.target.value); if (e.target.id === 'ty-own') sectorSeen('ty'); if (e.target.id === 'type-own') $('#ready').innerHTML = ready(sectorSeen('type')); if (e.target.id === 'pu') { const n = linkName(e.target.value); $('#pw').textContent = n ? `${t('Αναγνωρίστηκε', 'Recognised')}: ${n}` : $('#pw').dataset.hint; } });
 
 /* ---------- forms ---------- */
 const val = id => $('#' + id)?.value.trim() ?? '';
@@ -283,7 +290,7 @@ const FORM = {
   frecover: () => gate('recover', { login: val('login'), code: val('code'), password: $('#password').value }, () => { location.href = '/app'; }),
   frecovery: async () => { const b = $('#go'); b.disabled = true; try { const { code } = await api('recovery', { password: $('#rpw').value }); await reload(); draw(true); openDialog('recovery', { code }); } catch (e) { $('#de').textContent = e.message; b.disabled = false; } },
   flogin: () => gate('login', { login: val('login'), password: $('#password').value }, () => { location.href = next(); }),
-  fsignup: f => gate(f.dataset.more ? 'companies' : 'signup', { company: val('company'), type: $('input[name=type]:checked').value, name: val('name'), title: val('title'), login: val('login'), password: $('#password')?.value, agree: $('#ok1')?.checked, code: val('code'), lang: S.lang }, () => { location.href = '/app/home'; }),
+  fsignup: f => gate(f.dataset.more ? 'companies' : 'signup', { company: val('company'), ...sectorOf('type'), name: val('name'), title: val('title'), login: val('login'), password: $('#password')?.value, agree: $('#ok1')?.checked, code: val('code'), lang: S.lang }, () => { location.href = '/app/home'; }),
   finvite: f => { const m = f.querySelector('input').value.trim().match(/\/join\/([\w-]{20,})/); if (m) go(`/join/${m[1]}`); else $('#ge3').textContent = t('Αυτό δεν μοιάζει με πρόσκληση. Ο σύνδεσμος έχει μέσα του τη λέξη «join».', 'This does not look like an invitation. The link has the word “join” in it.'); },
   factivate: () => act('activate', { code: val('acode') }, t('Η εταιρεία σας ενεργοποιήθηκε. Προσθέστε τα άτομα.', 'Your company is active. Add your people.')),
   flevels: f => { const levels = {}; for (const x of $$('#flevels input:checked')) if (x.value !== x.dataset.was) levels[x.name.slice(2)] = x.value === '' ? null : +x.value; if (!Object.keys(levels).length) return closeDialog(); act(`people/${f.dataset.id}/levels`, { levels }, t('Τα επίπεδα αποθηκεύτηκαν.', 'The levels were saved.')); },
@@ -316,12 +323,17 @@ const FORM = {
   fperson: f => act(`people/${f.dataset.id}`, { name: val('pn1'), title: val('pt1'), ...($('#pe1') ? { email: val('pe1') } : {}), ...($('#pm1').disabled ? {} : { manager: $('#pm1').checked }) }, t('Αποθηκεύτηκε.', 'Saved.')),
   fleave: f => act(`people/${f.dataset.id}/leave`, {}, t('Έγινε. Το αρχείο μένει.', 'Done. The record stays.')),
   fteamgoal: () => act('team-goals', { skill: $('#ts').value, people: val('tp'), level: +radio('tl'), due: val('td') }, t('Ο ομαδικός στόχος μπήκε. Τον βλέπουν όλοι.', 'Team goal set. Everyone sees it.')),
-  fskill: f => act(`skills/${f.dataset.id}`, { name: val('sn'), good: val('sg'), ...($('#sk') ? { need: val('sk') } : {}) }, t('Η λίστα άλλαξε.', 'The list changed.')),
+  fskill: f => act(`skills/${f.dataset.id}`, skillValues(skill(f.dataset.id)), t('Η λίστα άλλαξε.', 'The list changed.')),
   fteams: () => act('teams', { app: val('ta'), tenant: val('tt'), secret: $('#tc').value }, t('Το Teams συνδέθηκε. Κατεβάστε τώρα την εφαρμογή του.', 'Teams is connected. Now download its app.')),
   fdeleteco: async () => { try { await api('company/delete', { name: val('dn'), password: $('#dp').value }); location.href = '/app'; } catch (e) { $('#de').textContent = e.message; } },
   fdeleteme: async () => { try { await api('me/delete', { password: $('#mp').value }); location.href = '/'; } catch (e) { $('#de').textContent = e.message; } },
   free: () => { const q = val('q'); if (!q) return; $('#q').value = ''; askLive(q, { q }); },
-  fadd: async () => { const v = val('new'); if (!v) return; try { await api('skills', { name: v, need: 2 }); await reload(); draw(true); $('#new').value = ''; $('#new').focus(); toast(t('Προστέθηκε στη λίστα και στον πίνακα.', 'Added to the list and the team table.')); } catch (e) { $('#adderr').textContent = e.message; } },
+  fadd: () => { const v = val('new'), m = v && isOurs(v); if (m) addSkill({ ready: m.key, need: 2 }); else if (v) openDialog('ownskill', { name: v }); },
+  fsector: () => { if (sectorOf('ty').sector.length < 3) { $('#tyerr').textContent = t('Γράψτε με τι ασχολείται η εταιρεία.', 'Write what the company does.'); return; } saveSector(); },
+  fadapt: () => { const x = chosen(); if (!x.skills.length) { $('#oerr').textContent = t('Διαλέξτε τουλάχιστον μία.', 'Pick at least one.'); return; } act('skills/many', x, null, { button: '#ogo', then: () => { S.look = {}; draw(true); toast(t('Η λίστα προσαρμόστηκε. Βάλτε και ποιος κάνει τι σήμερα.', 'The list now fits your sector. Enter who does what today as well.'), () => DO.fill(), t('Συμπλήρωση', 'Fill in')); } }); },
+  flib: () => { const keys = $$('#flib [name=lib]:checked').map(x => x.value); if (!keys.length) { $('#de').textContent = t('Διαλέξτε τουλάχιστον μία.', 'Pick at least one.'); return; } act('skills/many', { skills: keys.map(ready => ({ ready, need: 2 })) }, r => t(`Προστέθηκαν στη λίστα: ${r.added}.`, `Added to the list: ${r.added}.`)); },
+  fown: () => act('skills', skillValues(), t('Προστέθηκε στη λίστα και στον πίνακα.', 'Added to the list and the team table.')),
+  fask: () => { const name = val('aq'); act('wish', { name }, t('Στάλθηκε στον υπεύθυνο, με το όνομά σου.', 'Sent to your manager, with your name.')); },
   fname: () => act('me', { name: val('myname') }, t('Αποθηκεύτηκε.', 'Saved.')), fco: () => act('company', { name: val('coname') }, t('Αποθηκεύτηκε.', 'Saved.')),
   fpass: async () => { $('#passerr').textContent = ''; try { await api('password', { old: $('#pold')?.value || '', password: $('#pnew').value }); $('#pnew').value = ''; if ($('#pold')) $('#pold').value = ''; else { await reload(); draw(true); } toast(t('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.', 'Password changed. Your other devices were signed out.')); } catch (e) { $('#passerr').textContent = e.message; } },
 };

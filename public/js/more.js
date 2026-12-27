@@ -1,0 +1,82 @@
+/* "More…": a sector or a skill that is not in our lists. The company writes it in its own words, and the AI, when it is on, looks it up and proposes the rest.
+   Nothing that the AI proposes is saved before the manager has seen it. */
+import { TYPES, KINDS, nearest, tasksFor } from './content.js';
+import { LIBRARY, named } from './suggest.js';
+import { S, D, $, $$, t, L, H, esc, icon, chip, btn, flat, api, type, skills } from './core.js';
+
+export const live = () => D().on.ai && D().co.ai;
+export const linkList = list => list?.length ? `<p class="small from-web"><b>${t('Πηγές από το web', 'Sources from the web')}:</b> ${list.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(x.title)}</a>`).join(', ')}</p>` : '';
+const noWeb = () => `<p class="small mut">${t('Χωρίς αναζήτηση στο web αυτή τη φορά.', 'Without a web search this time.')}</p>`;
+
+/* ---------- the sector ---------- */
+/* id: of the list. The field for their own words is id-own */
+export function sectorField(id, label, now, save) {
+  const own = now.sector || now.type === 'other', k = own ? 'other' : now.type;
+  return `<div class="stack sector"><div><label for="${id}">${label}</label><select id="${id}" ${now.fixed ? 'disabled' : ''}>${KINDS.filter(x => x !== 'other').map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${H(TYPES[x].name)}</option>`).join('')}<option value="other" ${own ? 'selected' : ''}>${t('Άλλο… (γράψτε το εσείς)', 'More… (write your own)')}</option></select></div>
+    <div id="${id}-box" ${own ? '' : 'hidden'}><label for="${id}-own">${t('Με τι ασχολείται η εταιρεία;', 'What does the company do?')}</label><div class="join"><input type="text" id="${id}-own" maxlength="60" autocomplete="off" value="${esc(now.sector || '')}" placeholder="${t('π.χ. Κομμωτήριο', 'e.g. Hair salon')}">${save ? `<button class="btn" id="${id}-go">${t('Αποθήκευση', 'Save')}</button>` : ''}</div><p class="hint" id="${id}-near">${nearText(now.sector || '')}</p></div></div>`;
+}
+const nearText = v => { const k = nearest(v); return k ? t(`Ξεκινάτε από την πιο κοντινή έτοιμη λίστα: ${TYPES[k].name[0]}.`, `You start from the nearest ready list: ${TYPES[k].name[1]}.`) : t('Ξεκινάτε με γενικές δεξιότητες και τις προσαρμόζετε.', 'You start with general skills and adapt them.'); };
+export const sectorOf = id => { const k = $('#' + id)?.value, sector = $(`#${id}-own`)?.value.trim() || ''; return { type: k, sector: k === 'other' ? sector : '' }; };
+/* the list or the words changed. Returns the ready list that this leads to */
+export function sectorSeen(id) { const { type: k, sector } = sectorOf(id); $(`#${id}-box`).hidden = k !== 'other'; $(`#${id}-near`).textContent = nearText(sector); return k === 'other' ? nearest(sector) || 'other' : k; }
+
+/* the proposal of the AI for the whole list, on the skill list page */
+export const sectorNow = () => D().co.sector || L(type().name);
+export function adaptBox() {
+  const x = S.look ??= {}, where = esc(sectorNow());
+  if (x.busy) return `<section class="mine part" aria-busy="true"><h2>${t(`Προσαρμογή της λίστας: ${where}`, `Fitting the list: ${where}`)}</h2><p class="spin" role="status">${t('Το AI ψάχνει στο web και γράφει προτάσεις. Μπορεί να πάρει ένα λεπτό.', 'The AI is searching the web and writing suggestions. This can take a minute.')}</p></section>`;
+  if (x.got) { const r = x.got; return `<section class="mine part" id="adapt"><h2>${t(`Προτάσεις του AI: ${where}`, `The AI’s suggestions: ${where}`)}</h2><p>${t('Κρατήστε όσες ταιριάζουν στη δουλειά σας. Τις αλλάζετε και μετά.', 'Keep those that fit your work. You can change them later too.')}</p><form id="fadapt" class="stack"><ul class="offer">${r.skills.map((s, i) => `<li><label><input type="checkbox" name="of" value="${i}" checked><span><b>${H(s.name)}</b>${H(s.good)}${L(s.safe) ? `<em>${H(s.safe)}</em>` : ''}</span></label></li>`).join('')}</ul>
+    ${r.certs.length ? `<p class="small"><b>${t('Συνηθισμένα πιστοποιητικά', 'Usual certificates')}:</b> ${r.certs.map(H).join(', ')}. ${D().co.sandbox ? '' : t('Θα τα βρίσκετε έτοιμα όταν προσθέτετε πιστοποιητικό.', 'You will find them ready when you add a certificate.')}</p>` : ''}${r.links.length ? linkList(r.links) : noWeb()}
+    ${D().co.sandbox ? '' : `<label class="tick"><input type="checkbox" id="otidy"><span>${t('Αφαίρεση όσων έτοιμων δεξιοτήτων δεν έχει χρησιμοποιήσει κανείς', 'Remove the ready skills that nobody has used')}</span></label>`}
+    <p class="small mut">${t('Τα έγραψε AI και μπορεί να κάνει λάθος. Ελέγξτε ό,τι αφορά ασφάλεια, άδειες και νόμους.', 'AI wrote these and can be wrong. Check anything about safety, licences and the law.')}</p><p class="err" id="oerr" role="alert"></p><div class="row"><button class="btn" id="ogo">${t('Προσθήκη στη λίστα', 'Add to the list')}</button>${btn(t('Όχι τώρα', 'Not now'), 'nolook', '', 'line')}</div></form></section>`; }
+  if (live()) return `<section class="mine part"><h2>${t('Να ταιριάξει στον κλάδο σας;', 'Fit it to your sector?')}</h2><p>${t(`Το AI ψάχνει στο web τι χρειάζεται ο κλάδος «${where}» και προτείνει δεξιότητες και πιστοποιητικά. Εσείς διαλέγετε τι μπαίνει. Στέλνεται μόνο ο κλάδος και η λίστα σας.`, `The AI searches the web for what “${where}” needs, and suggests skills and certificates. You choose what goes in. Only the sector and your list are sent.`)}</p>${x.err ? `<p class="err" role="alert">${esc(x.err)}</p>` : ''}<div class="row" style="margin-top:12px">${btn(t('Έρευνα και προτάσεις', 'Research and suggest'), 'looksector', '', '', 'spark')}</div></section>`;
+  return D().co.sector ? `<section class="mine part"><h2>${t(`Ο κλάδος σας: ${where}`, `Your sector: ${where}`)}</h2><p>${D().co.type === 'other' ? t('Ξεκινήσατε με γενικές δεξιότητες.', 'You started with general skills.') : t(`Ξεκινήσατε από την πιο κοντινή έτοιμη λίστα: ${TYPES[D().co.type].name[0]}.`, `You started from the nearest ready list: ${TYPES[D().co.type].name[1]}.`)} ${t('Προσθέστε από τις έτοιμες όλων των κλάδων ή γράψτε δικές σας.', 'Add from the ready skills of every sector, or write your own.')}</p><div class="row" style="margin-top:12px">${btn(t('Έτοιμες δεξιότητες', 'Ready skills'), 'dialog', 'data-v="library"', 'line', 'plus')}</div></section>` : '';
+}
+export async function lookSector(draw) { S.look = { busy: true }; draw(); try { S.look = { got: await api('sector/look', {}) }; } catch (e) { S.look = { err: e.message }; } draw(); }
+export const chosen = () => { const r = S.look.got; return { skills: $$('#fadapt [name=of]:checked').map(x => r.skills[+x.value]), certs: r.certs, tidy: !!$('#otidy')?.checked }; };
+
+/* ---------- the skills ---------- */
+const missing = () => { const have = new Set(D().skills.filter(s => !s.off).flatMap(s => s.name.map(flat))); return LIBRARY.filter(x => !x.name.some(n => have.has(flat(n)))); };
+export const nameList = id => `<datalist id="${id}">${[...new Set(missing().filter(x => x.type !== 'other').map(x => L(x.name)))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+export const isOurs = name => named(name);
+
+export const MORE_DIALOGS = {
+  /* every ready skill, by sector */
+  library(a, { top, err, submit }) {
+    const list = missing(), order = [D().co.type, ...KINDS.filter(k => k !== D().co.type)];
+    return `<form id="flib">${top(t('Έτοιμες δεξιότητες', 'Ready skills'))}<div><label for="lq">${t('Αναζήτηση', 'Search')}</label><input type="text" inputmode="search" id="lq" autocomplete="off" placeholder="${t('π.χ. ταμείο', 'e.g. till')}"></div>
+      <div class="lib">${order.map((k, i) => { const some = list.filter(x => x.type === k); return some.length ? `<details class="extra" ${i ? '' : 'open'}><summary>${k === 'other' ? t('Γενικές', 'General') : H(TYPES[k].name)}</summary><ul class="offer">${some.map(x => `<li data-find="${esc(flat(x.name.join(' ') + ' ' + x.good.join(' ')))}"><label><input type="checkbox" name="lib" value="${x.key}"><span><b>${H(x.name)}</b>${H(x.good)}</span></label></li>`).join('')}</ul></details>` : ''; }).join('')}<p class="mut" id="lnone" hidden>${t('Δεν υπάρχει έτοιμη. Γράψτε τη δική σας.', 'There is no ready one. Write your own.')}</p></div>${err}<div class="row">${submit(t('Προσθήκη', 'Add'))}${btn(t('Γράψτε δική σας', 'Write your own'), 'ownskill', '', 'line')}</div></form>`;
+  },
+  /* a new skill in their own words */
+  ownskill(a, { top, err, submit }) {
+    S.got = null; return `<form id="fown">${top(t('Νέα δεξιότητα', 'New skill'))}${skillFields({ name: a.name || '', good: a.good || '', need: 2, tech: true })}${err}${submit(t('Προσθήκη στη λίστα', 'Add to the list'))}</form>`;
+  },
+  /* an employee asks for one that is not on the list */
+  askskill(a, { top, err, submit }) {
+    return `<form id="fask">${top(t('Πρότεινε μια δεξιότητα', 'Suggest a skill'))}<p>${t('Η λίστα είναι της εταιρείας. Γράψε τι λείπει και ο υπεύθυνος την προσθέτει με ένα πάτημα.', 'The list belongs to the company. Write what is missing, and your manager adds it with one press.')}</p><div><label for="aq">${t('Ποια δεξιότητα;', 'Which skill?')}</label><input type="text" id="aq" maxlength="60" autocomplete="off" list="aql" placeholder="${t('π.χ. Συγκόλληση', 'e.g. Welding')}">${nameList('aql')}</div><span class="tag">${icon('eye')}${t('Ο υπεύθυνος θα δει το όνομά σου', 'Your manager will see your name')}</span>${err}${submit(t('Στείλε την πρόταση', 'Send the suggestion'))}</form>`;
+  },
+};
+/* the fields of one skill, for a new one and for one on the list */
+export function skillFields(s) {
+  const p = [0, 1].map(i => s.practice?.[i] ? L(s.practice[i]) : ''), own = i => s.id ? L(tasksFor(s.key, i + 1, { good: s.good })[0]) : '', area = (id, label, v, hint, most) => `<div><label for="${id}">${label}</label><textarea id="${id}" rows="2" maxlength="${most}" placeholder="${esc(hint)}">${esc(v)}</textarea></div>`;
+  return `<div><label for="sn">${t('Όνομα', 'Name')}</label><input type="text" id="sn" maxlength="60" autocomplete="off" value="${esc(L(s.name))}"></div>${live() ? `<div class="mine help"><p>${t('Το AI ψάχνει τη δεξιότητα στο web και συμπληρώνει τα υπόλοιπα για εσάς.', 'The AI looks the skill up on the web and fills in the rest for you.')}</p>${btn(t('Συμπλήρωση με AI', 'Fill in with AI'), 'lookskill', '', 'line small', 'spark')}<div id="sw" role="status"></div></div>` : ''}
+    <div><label for="sg">${t('Τι είναι καλή απόδειξη;', 'What is a good proof?')}</label><input type="text" id="sg" maxlength="160" autocomplete="off" value="${esc(L(s.good))}" placeholder="${t('π.χ. Συμπληρωμένο έντυπο ή φωτογραφία', 'e.g. A completed form or a photo')}"></div>${s.tech ? `<div><label for="sk">${t('Πόσοι πρέπει να το κάνουν χωρίς βοήθεια;', 'How many should work alone in it?')}</label><input type="number" id="sk" min="1" max="20" value="${s.need}"></div>` : ''}
+    <details class="extra" id="sx2" ${p.some(Boolean) ? 'open' : ''}><summary>${t('Ασφάλεια και εξάσκηση', 'Safety and practice')}</summary><div class="stack">${area('sf', t('Κανόνας ασφάλειας, αν χρειάζεται', 'Safety rule, if it needs one'), s.safe ? L(s.safe) : '', '', 200)}${area('p1', t('Εξάσκηση για όποιον ξεκινά', 'Practice for a beginner'), p[0], own(0), 240)}${area('p2', t('Εξάσκηση για να το κάνει χωρίς βοήθεια', 'Practice towards working alone'), p[1], own(1), 240)}</div></details>`;
+}
+export async function lookSkill(b, old) {
+  const box = $('#sw'), name = $('#sn').value.trim(); b.disabled = true; box.innerHTML = `<p class="spin">${t('Ψάχνω στο web…', 'Searching the web…')}</p>`;
+  try {
+    const r = await api('skills/look', { name }); if (!$('#sn')) return; S.got = r;
+    if (!old) $('#sn').value = L(r.name); $('#sg').value = L(r.good); $('#sf').value = L(r.safe); if (r.practice) { $('#p1').value = L(r.practice[0]); $('#p2').value = L(r.practice[1]); } $('#sx2').open = true;
+    box.innerHTML = `<p>${t('Συμπληρώθηκε. Διαβάστε το πριν το αποθηκεύσετε, γιατί το AI μπορεί να κάνει λάθος.', 'Filled in. Read it before you save, because the AI can be wrong.')}</p>${r.links.length ? linkList(r.links) : noWeb()}`;
+  } catch (e) { if ($('#sw')) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { b.disabled = false; }
+}
+/* What to send: a field that still says what the AI or the list said keeps both languages, and one they wrote themselves is the same in both */
+export function skillValues(old = {}) {
+  const v = id => $('#' + id)?.value.trim() ?? '', two = (x, ...from) => from.find(p => p && L(p) === x) || [x, x], g = S.got || {}, p = [two(v('p1'), g.practice?.[0], old.practice?.[0]), two(v('p2'), g.practice?.[1], old.practice?.[1])];
+  return { name: old.id ? v('sn') : two(v('sn'), g.name), good: two(v('sg'), g.good, old.good), safe: two(v('sf'), g.safe, old.safe), practice: p.some(x => x[0]) ? p : null, ...($('#sk') ? { need: v('sk') } : {}) };
+}
+export function sift(words) {
+  const q = flat(words).trim(); let any = 0;
+  for (const d of $$('.lib details')) { let n = 0; for (const li of d.querySelectorAll('li')) { li.hidden = !!q && !li.dataset.find.includes(q); if (!li.hidden) n++; } d.hidden = !n; if (q) d.open = true; any += n; } $('#lnone').hidden = !!any;
+}
