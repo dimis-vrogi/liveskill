@@ -1,4 +1,5 @@
 /* Every dialog: what it shows. What happens when it is sent is in actions.js. */
+import { choices, hidden } from './dash.js';
 import { LEVELS } from './content.js';
 import { drawing } from './art.js';
 import { $, S, D, t, L, H, esc, icon, quote, plus, iso, at, date, ago, me, mine, type, skills, skill, team, person, lvl, masters, own, mainGoal, proofsOf, kind, lv, only, face, btn, first, call, dot } from './core.js';
@@ -52,6 +53,10 @@ export const DIALOG = {
     return `<form id="freask" data-id="${p.id}">${top(t('Ζήτα από άλλον', 'Ask someone else'))}<p class="mut">${H(skill(p.s).name)}, ${t('επίπεδο', 'level')} ${p.n}</p>${m.length ? `<div><label for="rm">${t('Ποιος θα την επιβεβαιώσει;', 'Who will confirm it?')}</label>${peopleSelect('rm', '', m)}</div>${err}${submit(t('Ζήτα επιβεβαίωση', 'Ask for confirmation'))}` : `<p>${t('Δεν υπάρχει άλλος στην ομάδα με αυτό το επίπεδο.', 'Nobody else in the team has this level.')}</p>`}</form>`;
   },
   /* why does this person have this level? */
+  boxes() {
+    const co = S.side === 'co', off = hidden(co);
+    return `<form id="fboxes">${top(t('Τι θέλεις να βλέπεις;', 'What do you want to see?'))}<p class="mut">${t('Η επιλογή μένει σε αυτή τη συσκευή.', 'The choice stays on this device.')}</p><div class="pick">${choices(co).map(x => `<label><input type="checkbox" name="box" value="${x.id}" ${off.has(x.id) ? '' : 'checked'}>${esc(x.name)}</label>`).join('')}</div><div class="row"><button class="btn" id="go">${t('Αποθήκευση', 'Save')}</button>${btn(t('Όλα ξανά', 'Show everything'), 'allboxes', '', 'line')}</div></form>`;
+  },
   why(a) {
     const p = person(a.who), s = skill(a.s), n = lvl(p.id, s.id) ?? 0, ps = D().proofs.filter(x => x.who === p.id && x.s === s.id && (x.state === 'ok' || x.state === 'void')), g = D().goals.find(x => x.who === p.id && x.s === s.id && !x.reached), ok = ps.filter(x => x.state === 'ok'), start = D().start[p.id]?.[s.id];
     return `<div class="in">${top(`${esc(p.name)}: ${H(s.name)}`)}<div class="row">${lv(n)}<b>${H(LEVELS[n])}</b></div>

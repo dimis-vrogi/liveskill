@@ -23,4 +23,4 @@
 <symbol id="print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/></symbol>
 <symbol id="bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></symbol>
 <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></symbol>
-</svg>
+<symbol id="home" viewBox="0 0 24 24"><path d="M4 4h7v8H4zM13 4h7v5h-7zM13 12h7v8h-7zM4 15h7v5H4z"/></symbol><symbol id="cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10.5h16M8 3.5V8M16 3.5V8"/></symbol></svg>

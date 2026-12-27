@@ -83,3 +83,7 @@ Supabase's free plan makes no automatic copies; its paid plan does. Each company
 ## Not included
 
 Payments. There is no price on the website, and a charge is agreed in writing with each company.
+
+## The app's pages
+
+`public/js/dash.js` draws the two dashboards (`/app/today` for the employee, `/app/home` for the company) and the calendar (`/app/calendar`, `/app/dates`). Each box has a name in `MY` or `CO_`; people choose which boxes they see with "Customise", and the choice stays in their browser. The company side must never show the coach, a streak or a proof that was not confirmed.

@@ -8,7 +8,7 @@ import { openSession } from './auth.js';
 import { createSandbox } from './sandbox.js';
 import { PRIVACY, TERMS, AGREEMENT, DAY, draft } from './legal.js';
 
-const MODULES = ['content', 'art', 'words', 'core', 'me', 'co', 'coach', 'forms', 'gate', 'app'];
+const MODULES = ['content', 'art', 'words', 'core', 'me', 'co', 'coach', 'forms', 'gate', 'app', 'dash'];
 const head = ({ L, title, about = '', url, image, extra = '' }) => `<!DOCTYPE html>
 <html lang="${L ? 'en' : 'el'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>${about ? `<meta name="description" content="${esc(about)}">` : ''}
@@ -94,7 +94,7 @@ export function routes(db) {
     limit(`try ${address(c.req)}`, 60, 60); const f = new URLSearchParams((await body(c.req, 2000)).toString()), L = f.get('lang') === 'en' ? 'en' : 'el', side = f.get('side') === 'me' ? 'nikos' : 'giorgos';
     if (c.me && !c.me.sandbox) return redirect(c.req, c.res, '/app');          /* someone with an account stays signed in */
     await db.system(async q => { const { user, member } = await createSandbox(q, f.get('type') === 'soft' ? 'soft' : 'con', L, side); await openSession(q, c.req, c.res, user, member); });
-    redirect(c.req, c.res, side === 'nikos' ? '/app/today' : '/app/team');
+    redirect(c.req, c.res, side === 'nikos' ? '/app/today' : '/app/home');
   });
   on('GET /b/:token', async c => {
     const b = await db.system(q => q.one(`SELECT b.token, b.person, b.skill_el, b.skill_en, b.level, b.confirmed_on, c.sandbox, CASE WHEN c.badge_name THEN c.name END AS company FROM badges b JOIN companies c ON c.id = b.company_id WHERE b.token = $1 AND b.revoked_at IS NULL`, [c.p.token]));
