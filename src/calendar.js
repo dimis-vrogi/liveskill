@@ -1,4 +1,4 @@
-/* A calendar link: goals and certificates inside Google Calendar, Outlook or Apple Calendar.
+/* A calendar link: goals, certificates and the steps of the plan inside Google Calendar, Outlook or Apple Calendar.
    Whoever has the link can read the dates, so it is long, it can be replaced, and it stops when the person leaves or stops being a manager. */
 import { print, random } from './config.js';
 import { on, Oops, json, sendJson, send, signIn, noRight, notFound, limit, site, address } from './http.js';
@@ -32,10 +32,12 @@ export function routes(db) {
       const goals = await q(`SELECT g.id, g.due, g.level, g.how, m.name AS person, s.name_el, s.name_en FROM goals g JOIN members m ON m.id = g.member_id JOIN skills s ON s.id = g.skill_id WHERE g.company_id = $1 AND ($2::uuid IS NULL OR g.member_id = $2) AND g.dropped_at IS NULL AND g.reached_at IS NULL AND m.left_at IS NULL AND s.archived_at IS NULL ORDER BY g.due LIMIT 2000`, [f.company, who]);
       const team = await q(`SELECT g.id, g.due, g.level, g.people, s.name_el, s.name_en FROM team_goals g JOIN skills s ON s.id = g.skill_id WHERE g.company_id = $1 AND g.dropped_at IS NULL AND g.reached_at IS NULL AND s.archived_at IS NULL ORDER BY g.due LIMIT 500`, [f.company]);
       const certs = await q(`SELECT c.id, c.expires, c.renew, c.name, m.name AS person FROM certs c JOIN members m ON m.id = c.member_id WHERE c.company_id = $1 AND ($2::uuid IS NULL OR c.member_id = $2) AND c.removed_at IS NULL AND c.expires IS NOT NULL AND m.left_at IS NULL ORDER BY c.expires LIMIT 2000`, [f.company, who]);
+      const plan = await q(`SELECT x.id, x.due, x.text, s.name_el, s.name_en FROM steps x LEFT JOIN skills s ON s.id = x.skill_id WHERE x.company_id = $1 AND x.side = $2 AND ($3::uuid IS NULL OR x.member_id = $3) AND x.done_at IS NULL AND x.due IS NOT NULL AND x.wish = '' ORDER BY x.due LIMIT 500`, [f.company, f.side, who]);
       return ics(co ? `LiveSkill, ${f.name}` : 'LiveSkill', [
         ...goals.map(g => ({ id: g.id, on: g.due, title: `${of(g)}${skill(g)}, ${w('επίπεδο', 'level')} ${g.level}`, text: `${w('Στόχος', 'Goal')}${g.how ? `: ${g.how}` : ''}`, path: co ? '/app/team-goals' : '/app/goals' })),
         ...team.map(g => ({ id: g.id, on: g.due, title: `${w('Ομαδικός στόχος', 'Team goal')}: ${skill(g)}`, text: w(`${g.people} άτομα στο επίπεδο ${g.level}`, `${g.people} people at level ${g.level}`), path: co ? '/app/team-goals' : '/app/today' })),
         ...certs.map(x => ({ id: x.id, on: x.expires, title: `${of(x)}${x.name}`, text: x.renew ? w('Θεώρηση έως σήμερα', 'Renew by today') : w('Το πιστοποιητικό λήγει', 'The certificate expires'), path: co ? '/app/certificates' : '/app/certs' })),
+        ...plan.map(x => ({ id: x.id, on: x.due, title: x.text, text: `${w('Βήμα του πλάνου', 'Step of the plan')}${x.name_el ? `: ${skill(x)}` : ''}`, path: co ? '/app/advice' : '/app/ideas' })),
       ], site(c.req));
     });
     send(c.req, c.res, 200, out, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="liveskill.ics"', 'X-Robots-Tag': 'noindex' });

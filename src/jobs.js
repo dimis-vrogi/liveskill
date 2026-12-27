@@ -7,7 +7,7 @@ import { sendPush } from './push.js';
 import { sendSlack } from './slack.js';
 import { sendTeams } from './teams.js';
 import { tell } from './tell.js';
-import { TASKS } from '../public/js/content.js';
+import { tasksFor } from '../public/js/content.js';
 
 /* ---------- the outbox ---------- */
 let sending = null;
@@ -60,8 +60,8 @@ export async function daily(db) {
   /* the weekly practice task, on Mondays, for those who asked for it */
   await db.system(async q => {
     if (await q.val(`SELECT extract(isodow FROM today())::int`) !== 1) return; const day = await q.val(`SELECT today()`), week = Math.floor(Date.parse(day) / 6048e5);
-    for (const g of await q(`SELECT DISTINCT ON (m.id) m.id, g.level, s.name_el, s.name_en, s.safe_el, s.safe_en FROM members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id JOIN goals g ON g.member_id = m.id AND g.reached_at IS NULL AND g.dropped_at IS NULL JOIN skills s ON s.id = g.skill_id AND s.archived_at IS NULL WHERE m.left_at IS NULL AND NOT c.sandbox AND (u.prefs->>'weekly') = 'true' ORDER BY m.id, g.due`)) {
-      const list = TASKS[g.level]; await tell(q, [g.id], 'weekly', { key: `week ${day}`, skill: [g.name_el, g.name_en], task: list[week % list.length], safe: [g.safe_el, g.safe_en], path: '/app/today' });
+    for (const g of await q(`SELECT DISTINCT ON (m.id) m.id, g.level, s.key, s.name_el, s.name_en, s.safe_el, s.safe_en FROM members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id JOIN goals g ON g.member_id = m.id AND g.reached_at IS NULL AND g.dropped_at IS NULL JOIN skills s ON s.id = g.skill_id AND s.archived_at IS NULL WHERE m.left_at IS NULL AND NOT c.sandbox AND (u.prefs->>'weekly') = 'true' ORDER BY m.id, g.due`)) {
+      const list = tasksFor(g.key, g.level); await tell(q, [g.id], 'weekly', { key: `week ${day}`, skill: [g.name_el, g.name_en], task: list[week % list.length], safe: [g.safe_el, g.safe_en], path: '/app/today' });
     }
   });
   /* the six-month summary, on 2 January and 1 July */

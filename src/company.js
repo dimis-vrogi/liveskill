@@ -1,9 +1,10 @@
 /* The company: its skill list, its people, its settings, its history. Only managers reach these, except where noted. */
 import { cfg } from './config.js';
 import { on, Oops, json, sendJson, send, limit, text, whole, id, signIn, noRight, notFound, site } from './http.js';
-import { TYPES, SHARED } from '../public/js/content.js';
+import { TYPES, SHARED, KINDS } from '../public/js/content.js';
 import { login, newToken, matches, NOPASS } from './auth.js';
 import { writeMail } from './mail.js';
+import { moreOf } from '../public/js/suggest.js';
 
 /* ---------- who may do what ---------- */
 export const who = c => ({ user: c.me.user, member: c.me.member, company: c.me.company, manager: c.me.manager });
@@ -34,12 +35,13 @@ export async function createCompany(q, { name, type, user, person, title, sandbo
 export function routes(db) {
   /* ---------- skill list ---------- */
   on('POST /api/skills', async c => {
-    const me = manager(c), b = await json(c.req), name = text(b.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.');
+    const me = manager(c), b = await json(c.req), m = moreOf(b.ready), name = m ? m.name[0] : text(b.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.'), en = m ? m.name[1] : name;      /* ready: one of the suggestions, in both languages */
     const s = await db.tx(who(c), async q => {
       if (await q.val(`SELECT count(*) FROM skills WHERE archived_at IS NULL`) >= 60) throw new Oops(400, 'Μια λίστα χωρά έως 60 δεξιότητες.', 'A list holds up to 60 skills.', 'many');
-      if (await q.one(`SELECT 1 FROM skills WHERE archived_at IS NULL AND lower(name_el) = lower($1)`, [name])) throw new Oops(409, 'Αυτή η δεξιότητα υπάρχει ήδη.', 'This skill is already on the list.', 'twice');
-      const good = text(b.good, 160), r = await q.val(`INSERT INTO skills (company_id, name_el, name_en, good_el, good_en, need, tech, pos) VALUES ($1, $2, $2, $3, $3, $4, true, (SELECT coalesce(max(pos), 0) + 1 FROM skills)) RETURNING id`, [me.company, name, good, whole(b.need ?? 2, 1, 20)]);
-      await note(q, me, `Νέα δεξιότητα: ${name}`, `New skill: ${name}`); return r;
+      if (await q.one(`SELECT 1 FROM skills WHERE archived_at IS NULL AND (lower(name_el) = lower($1) OR lower(name_en) = lower($2))`, [name, en])) throw new Oops(409, 'Αυτή η δεξιότητα υπάρχει ήδη.', 'This skill is already on the list.', 'twice');
+      const good = m ? m.good : [text(b.good, 160), text(b.good, 160)], r = await q.val(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, need, tech, pos) VALUES ($1, $2, $3, $4, $5, $6, $7, true, (SELECT coalesce(max(pos), 0) + 1 FROM skills)) RETURNING id`, [me.company, m?.key ?? null, name, en, good[0], good[1], whole(b.need ?? 2, 1, 20)]);
+      await q(`UPDATE steps SET done_at = now() WHERE side = 'co' AND done_at IS NULL AND wish <> '' AND lower(wish) IN (lower($1), lower($2))`, [name, en]);      /* whoever asked for it got it */
+      await note(q, me, `Νέα δεξιότητα: ${name}`, `New skill: ${en}`); return r;
     });
     sendJson(c.req, c.res, { id: s });
   });
@@ -168,8 +170,8 @@ export function routes(db) {
     await db.tx(who(c), async q => {
       if (b.name !== undefined) await q(`UPDATE companies SET name = $2 WHERE id = $1`, [me.company, text(b.name, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.')]);
       if (b.badge_name !== undefined) await q(`UPDATE companies SET badge_name = $2 WHERE id = $1`, [me.company, !!b.badge_name]);
-      if (b.ai !== undefined) { await q(`UPDATE companies SET ai = $2 WHERE id = $1`, [me.company, !!b.ai]); await note(q, me, b.ai ? 'Επιτράπηκαν οι απαντήσεις AI του προπονητή' : 'Απενεργοποιήθηκαν οι απαντήσεις AI του προπονητή', b.ai ? 'The coach’s AI answers were allowed' : 'The coach’s AI answers were turned off'); }
-      if (['con', 'soft'].includes(b.type) && b.type !== me.type) {
+      if (b.ai !== undefined) { await q(`UPDATE companies SET ai = $2 WHERE id = $1`, [me.company, !!b.ai]); await note(q, me, b.ai ? 'Επιτράπηκε το AI για προτάσεις και προπονητή' : 'Απενεργοποιήθηκε το AI για προτάσεις και προπονητή', b.ai ? 'AI was allowed for suggestions and the coach' : 'AI was turned off for suggestions and the coach'); }
+      if (KINDS.includes(b.type) && b.type !== me.type) {
         await q(`UPDATE companies SET type = $2 WHERE id = $1`, [me.company, b.type]);
         /* the old type's ready skills go, unless someone already has a level, a proof or a goal in them */
         await q(`UPDATE skills s SET archived_at = now() WHERE tech AND key IS NOT NULL AND archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM levels WHERE skill_id = s.id AND level > 0) AND NOT EXISTS (SELECT 1 FROM proofs WHERE skill_id = s.id) AND NOT EXISTS (SELECT 1 FROM goals WHERE skill_id = s.id AND dropped_at IS NULL)`);
@@ -188,7 +190,7 @@ export function routes(db) {
       levels: await q(`SELECT member_id, skill_id, start, proof, level FROM levels`),
       confirmed_proofs: await q(`SELECT id, member_id, skill_id, kind, level, note, ref, link, sent_at, state, by_name, by_title, answered_at, feedback, void_name, void_at, void_reason FROM proofs WHERE state IN ('ok', 'void') ORDER BY sent_at`),
       goals: await q(`SELECT member_id, skill_id, level, due, how, created_at, reached_at, dropped_at FROM goals`), team_goals: await q(`SELECT skill_id, people, level, due, reached_at, dropped_at FROM team_goals`),
-      certificates: await q(`SELECT member_id, name, issued, expires, kept, removed_at FROM certs`), history: await q(`SELECT actor, text_el, text_en, at FROM history ORDER BY id`),
+      certificates: await q(`SELECT member_id, name, issued, expires, kept, removed_at FROM certs`), plan: await q(`SELECT text, wish, due, done_at, created_at FROM steps WHERE side = 'co' ORDER BY created_at`), history: await q(`SELECT actor, text_el, text_en, at FROM history ORDER BY id`),
     }));
     await db.tx(who(c), q => note(q, me, 'Εξαγωγή όλων των στοιχείων', 'All data exported'));
     send(c.req, c.res, 200, JSON.stringify(data, null, 1), { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="liveskill-company.json"' });

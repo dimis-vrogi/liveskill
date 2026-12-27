@@ -1,26 +1,16 @@
 /* The employee's pages. */
-import { TASKS, LICENCE } from './content.js';
+import { tasksFor, LICENCE } from './content.js';
 import { S, D, t, L, H, esc, icon, quote, many, day0, plus, at, gap, date, me, mine, type, skills, skill, person, lvl, able, risks, own, goalsOf, openGoals, mainGoal, proofsOf, forMe, left, what, first, call, dot, track, stairs, only, both, face, goalChip, daysLeft, head, btn } from './core.js';
 import { LEVELS } from './content.js';
 import { showCoach } from './coach.js';
+import { ideas } from './suggest.js';
+import { know } from './ideas.js';
 
 export const sendBtn = (s = '', n = '', cls = '') => btn(t('Στείλε απόδειξη', 'Send proof'), 'dialog', `data-v="proof" data-s="${s}" data-n="${n}"`, cls, 'send');
 const signed = p => `${esc(p.byName)}${p.byTitle ? `, ${esc(p.byTitle)}` : ''}`;
 
-/* Ideas for a next goal, from the person's record and the team's gaps. Plain rules, no AI. */
-export function ideas(m) {
-  const taken = new Set(openGoals(m).map(g => g.s)), out = [], rk = risks();
-  for (const s of skills()) {
-    const had = lvl(m, s.id), n = had ?? 0; if (taken.has(s.id) || n === 3 || (had === null && s.tech)) continue;
-    const last = proofsOf(m).filter(p => p.s === s.id && p.state === 'ok')[0], have = able(s.id).length;
-    if (rk.includes(s) && n < 2) out.push({ s, to: n + 1, w: 3, why: t(`Η ομάδα χρειάζεται ${many(s.need, 'άτομο', 'άτομα')} και έχει ${have}.`, `The team needs ${many(s.need, 'person', 'people')} and has ${have}.`) });
-    else if (last) out.push({ s, to: n + 1, w: 2, why: t(`Η τελευταία σου απόδειξη επιβεβαιώθηκε στις ${date(last.seen)}.`, `Your last proof was confirmed on ${date(last.seen)}.`) });
-    else out.push({ s, to: n + 1, w: s.tech ? 1.5 - n / 10 : 1 - n / 10, why: s.tech ? t(`Είσαι ήδη στο «${own(n)}».`, `You are already at “${L(LEVELS[n])}”.`) : t('Βοηθά σε κάθε δουλειά, όποιο κι αν είναι το επάγγελμα.', 'It helps in every job, whatever the trade.') });
-  }
-  out.sort((a, b) => b.w - a.w); const shared = out.find(x => !x.s.tech), pick = out.slice(0, 3); if (shared && !pick.includes(shared) && pick.length === 3) pick[2] = shared; return pick;
-}
 export function weekTask(s, goal) {
-  const list = TASKS[Math.min(3, Math.max(1, goal))], k = skill(s), week = Math.floor(day0() / 6048e5);
+  const k = skill(s), list = tasksFor(k.key, goal), week = Math.floor(day0() / 6048e5);
   return { text: L(list[(week + S.turn) % list.length]), safe: k.safe && L(k.safe), good: L(k.good) };
 }
 const weekOf = p => Math.floor(-gap(p.at) / 7);
@@ -45,10 +35,10 @@ export const ME = {
   },
 
   goals() {
-    const id = mine(), list = goalsOf(id).filter(g => !g.reached || gap(g.reached) > -120), rk = ideas(id);
-    return head(t('Οι στόχοι σου', 'Your goals'), t('Μόλις διαλέξεις έναν στόχο, τον βλέπει και η εταιρεία. Τις ιδέες του προπονητή τις βλέπεις μόνο εσύ.', 'Once you pick a goal, your company sees it too. Only you see the coach’s ideas.'), btn(t('Νέος στόχος', 'New goal'), 'dialog', 'data-v="goal"', '', 'flag')) +
-      `<ul class="list">${list.map(g => { const n = lvl(id, g.s) ?? 0; return `<li style="grid-template-columns:minmax(0,1fr) auto"><div class="stack" style="gap:6px"><h3>${H(skill(g.s).name)}</h3><div class="row">${track(n, g.n)}<span class="small">${n} → ${g.n}, ${esc(own(g.n))}</span></div><p class="mut">${esc(g.how)}. ${t('Έως', 'By')} ${date(g.due)}</p></div><div class="stack" style="justify-items:end;align-content:start;gap:2px">${goalChip(g)}${g.reached ? '' : `<button type="button" class="link" data-do="dialog" data-v="goal" data-id="${g.id}">${t('Αλλαγή', 'Change')}</button><button type="button" class="link bad" data-do="dropgoal" data-id="${g.id}">${t('Διαγραφή', 'Delete')}</button>`}</div></li>`; }).join('') || `<li class="mut">${t('Δεν έχεις διαλέξει στόχο ακόμη.', 'You haven’t picked a goal yet.')}</li>`}</ul>` +
-      (rk.length ? `<section class="mine part">${only()}<h2>${t('Ιδέες από τον προπονητή', 'Ideas from the coach')}</h2><ul class="list">${rk.map(x => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><h3>${H(x.s.name)}: ${x.to}, ${esc(own(x.to))}</h3><p class="mut">${esc(x.why)}</p></div>${btn(t('Τον διαλέγω', 'Pick it'), 'dialog', `data-v="goal" data-s="${x.s.id}" data-n="${x.to}"`, 'line small')}</li>`).join('')}</ul></section>` : '');
+    const id = mine(), list = goalsOf(id).filter(g => !g.reached || gap(g.reached) > -120), rk = ideas(know('me'));
+    return head(t('Οι στόχοι σου', 'Your goals'), t('Μόλις διαλέξεις έναν στόχο, τον βλέπει και η εταιρεία. Τις ιδέες τις βλέπεις μόνο εσύ.', 'Once you pick a goal, your company sees it too. Only you see the ideas.'), btn(t('Νέος στόχος', 'New goal'), 'dialog', 'data-v="goal"', '', 'flag')) +
+      `<ul class="list">${list.map(g => { const n = lvl(id, g.s) ?? 0; return `<li style="grid-template-columns:minmax(0,1fr) auto"><div class="stack" style="gap:6px"><h3>${H(skill(g.s).name)}</h3><div class="row">${track(n, g.n)}<span class="small">${n} → ${g.n}, ${esc(own(g.n))}</span></div><p class="mut">${g.how ? esc(dot(g.how)) + ' ' : ''}${t('Έως', 'By')} ${date(g.due)}</p></div><div class="stack" style="justify-items:end;align-content:start;gap:2px">${goalChip(g)}${g.reached ? '' : `<button type="button" class="link" data-do="dialog" data-v="goal" data-id="${g.id}">${t('Αλλαγή', 'Change')}</button><button type="button" class="link bad" data-do="dropgoal" data-id="${g.id}">${t('Διαγραφή', 'Delete')}</button>`}</div></li>`; }).join('') || `<li class="mut">${t('Δεν έχεις διαλέξει στόχο ακόμη.', 'You haven’t picked a goal yet.')}</li>`}</ul>` +
+      (rk.length ? `<section class="mine part">${only()}<h2>${t('Ιδέες για τον επόμενο στόχο', 'Ideas for your next goal')}</h2><ul class="list">${rk.map(x => `<li style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><h3>${H(x.s.name)}: ${x.to}, ${esc(own(x.to))}</h3><p class="mut">${H(x.why)}</p></div>${btn(t('Τον διαλέγω', 'Pick it'), 'dialog', `data-v="goal" data-s="${x.s.id}" data-n="${x.to}" data-how="1"`, 'line small')}</li>`).join('')}</ul><p style="margin-top:12px"><a href="/app/ideas">${t('Γράψε τι θέλεις να πετύχεις και πάρε προτάσεις πάνω σε αυτό', 'Write what you want to achieve and get suggestions for it')}</a></p></section>` : '');
   },
 
   progress() {
@@ -90,7 +80,7 @@ export const ME = {
         ${m.chat.length ? box('chat', m.chat.includes('teams') ? 'Microsoft Teams' : 'Slack', t('Προσωπικό μήνυμα μόνο σε σένα.', 'A private message to you only.'), p.chat !== false) : ''}
         ${m.email ? box('mail', 'Email', on.mail ? (other ? t('Και με email, εκτός από τα παραπάνω.', 'By email too, besides the above.') : t('Μέχρι να ανοίξεις κάποιον άλλο τρόπο.', 'Until you turn on another way.')) : t('Τα email δεν έχουν ρυθμιστεί ακόμη.', 'Email is not set up yet.'), p.mail === true || (p.mail !== false && !other), !on.mail) : ''}
         ${box('weekly', t('Η άσκηση της εβδομάδας, κάθε Δευτέρα', 'The weekly practice task, every Monday'), t('Για τον στόχο που λήγει πρώτος.', 'For the goal that is due first.'), p.weekly === true)}</div></li>
-      ${on.ai ? `<li><div><h3>${t('Απαντήσεις AI', 'AI answers')}</h3><p>${t('Ο προπονητής στέλνει σε υπηρεσία AI την ερώτησή σου, τις δεξιότητες, τους στόχους και τα σημειώματα από τις αποδείξεις σου. Το όνομά σου, των συναδέλφων και της εταιρείας αφαιρούνται πρώτα. Η εταιρεία δεν βλέπει τίποτα.', 'The coach sends your question, skills, goals and proof notes to an AI service. Your name, your colleagues’ names and the company’s are taken out first. Your company sees nothing.')}</p></div><div class="stack">${box('ai', t('Επιτρέπω τις απαντήσεις AI', 'I allow AI answers'), D().co && !D().co.ai ? t('Η εταιρεία σου τις έχει κλειστές.', 'Your company has turned them off.') : '', m.aiOk, D().co && !D().co.ai)}</div></li>` : ''}
+      ${on.ai ? `<li><div><h3>${t('Απαντήσεις AI', 'AI answers')}</h3><p>${t('Για τον προπονητή και τις προτάσεις στέλνουμε σε υπηρεσία AI όσα γράφεις, τη θέση, τις δεξιότητες, τους στόχους, το πλάνο, τα πιστοποιητικά και τα σημειώματα από τις αποδείξεις σου. Το όνομά σου, των συναδέλφων και της εταιρείας αφαιρούνται πρώτα. Η εταιρεία δεν βλέπει τίποτα.', 'For the coach and the suggestions we send an AI service what you write, your job title, skills, goals, plan, certificates and proof notes. Your name, your colleagues’ names and the company’s are taken out first. Your company sees nothing.')}</p></div><div class="stack">${box('ai', t('Επιτρέπω τις απαντήσεις AI', 'I allow AI answers'), D().co && !D().co.ai ? t('Η εταιρεία σου τις έχει κλειστές.', 'Your company has turned them off.') : '', m.aiOk, D().co && !D().co.ai)}</div></li>` : ''}
       <li><div><h3>${t('Κωδικός', 'Password')}</h3></div><form id="fpass" class="stack">${m.hasPass ? '' : `<p class="mut">${t('Μπαίνεις με Google. Βάλε κωδικό αν θες να μπαίνεις και χωρίς αυτό.', 'You sign in with Google. Set a password if you also want to sign in without it.')}</p>`}<div ${m.hasPass ? '' : 'hidden'}><label for="pold">${t('Ο τωρινός', 'Current')}</label><div class="pw"><input type="password" id="pold" autocomplete="current-password"><button type="button" data-do="peek">${t('Εμφάνιση', 'Show')}</button></div></div><div><label for="pnew">${t('Ο νέος, τουλάχιστον 10 χαρακτήρες', 'New, at least 10 characters')}</label><div class="pw"><input type="password" id="pnew" autocomplete="new-password"><button type="button" data-do="peek">${t('Εμφάνιση', 'Show')}</button></div></div><p class="err" id="passerr" role="alert"></p><div class="row"><button class="btn line small">${t('Αλλαγή κωδικού', 'Change password')}</button>${btn(t('Αποσύνδεση από τις άλλες συσκευές', 'Sign out on other devices'), 'logoutall', '', 'line small')}</div></form></li>
       ${m.hasPass ? `<li><div><h3>${t('Κωδικός ανάκτησης', 'Recovery code')}</h3><p>${on.mail ? t('Για να μπεις αν ξεχάσεις τον κωδικό σου και δεν έχεις πρόσβαση στο email.', 'To get back in if you forget your password and can’t reach your email.') : t('Για να μπεις αν ξεχάσεις τον κωδικό σου.', 'To get back in if you forget your password.')}</p></div><div class="stack">${m.recovery ? `<p>${t('Έχεις έναν κωδικό που ισχύει.', 'You have a valid code.')}</p>` : ''}<div>${btn(m.recovery ? t('Φτιάξε νέο', 'Make a new one') : t('Φτιάξε κωδικό', 'Create a code'), 'dialog', 'data-v="recovery"', 'line small')}</div></div></li>` : ''}
       ${on.google && m.email ? `<li><div><h3>Google</h3><p>${t('Για να μπαίνεις χωρίς κωδικό.', 'To sign in without a password.')}</p></div><div>${m.google ? `<p>${t('Συνδεδεμένο.', 'Connected.')}</p>` : `<a class="btn line small" href="/auth/google?link=1&lang=${S.lang}" data-out>${t('Σύνδεση με Google', 'Connect Google')}</a>`}</div></li>` : ''}

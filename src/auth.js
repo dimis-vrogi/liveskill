@@ -8,6 +8,7 @@ import { createSandbox } from './sandbox.js';
 import { writeMail } from './mail.js';
 import { tell } from './tell.js';
 import { contact } from '../public/js/words.js';
+import { kindOf } from '../public/js/content.js';
 
 /* ---------- passwords ---------- */
 const scrypt = promisify(crypto.scrypt), COST = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
@@ -109,7 +110,7 @@ export function routes(db) {
     limit(`signup ${address(c.req)}`, 8, 60);
     const b = await json(c.req), lang = b.lang === 'en' ? 'en' : 'el';
     const active = codeOk(b.code);
-    const company = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.'), type = b.type === 'soft' ? 'soft' : 'con';
+    const company = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.'), type = kindOf(b.type);
     const name = text(b.name, 80, 2, 'Γράψτε το όνομά σας.', 'Enter your name.'), title = text(b.title, 60), who = login(b.login);
     if (!isMail(who)) throw new Oops(400, 'Για την εταιρεία χρειάζεται email.', 'The company account needs an email.', 'login'); reserved(who, active && !!b.code);
     const password = goodPassword(b.password, who, name, company);
@@ -129,13 +130,13 @@ export function routes(db) {
     const b = await json(c.req), name = text(b.company, 80, 2, 'Γράψτε το όνομα της εταιρείας.', 'Enter the company’s name.');
     const active = codeOk(b.code), first = !await db.system(q => q.one(`SELECT 1 FROM members WHERE user_id = $1`, [me.user]));
     if (first && b.agree !== true) throw new Oops(400, 'Διαβάστε και αποδεχτείτε τους όρους.', 'Please read and accept the terms.', 'agree');
-    await db.system(async q => { const { member } = await createCompany(q, { name, type: b.type === 'soft' ? 'soft' : 'con', user: me.user, person: me.name, title: text(b.title, 60), active }); if (!active) await tellOperators(q, name); await q(`UPDATE sessions SET member_id = $2 WHERE id = $1`, [me.session, member]); });
+    await db.system(async q => { const { member } = await createCompany(q, { name, type: kindOf(b.type), user: me.user, person: me.name, title: text(b.title, 60), active }); if (!active) await tellOperators(q, name); await q(`UPDATE sessions SET member_id = $2 WHERE id = $1`, [me.session, member]); });
     sendJson(c.req, c.res);
   });
   on('POST /api/try', async c => {                      /* the invented team of ten */
     limit(`try ${address(c.req)}`, 60, 60);
     const b = await json(c.req), lang = b.lang === 'en' ? 'en' : 'el';
-    await db.system(async q => { const { user, member } = await createSandbox(q, b.type === 'soft' ? 'soft' : 'con', lang, b.side === 'me' ? 'nikos' : 'giorgos'); await openSession(q, c.req, c.res, user, member); });
+    await db.system(async q => { const { user, member } = await createSandbox(q, kindOf(b.type), lang, b.side === 'me' ? 'nikos' : 'giorgos'); await openSession(q, c.req, c.res, user, member); });
     sendJson(c.req, c.res);
   });
 

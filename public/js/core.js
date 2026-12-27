@@ -79,8 +79,8 @@ export const head = (h, p = '', extra = '') => `<div class="head"><div><h1>${h}<
 export const btn = (label, does, attrs = '', cls = '', ic = '') => `<button type="button" class="btn ${cls}" data-do="${does}" ${attrs}>${ic ? icon(ic) : ''}${label}</button>`;
 
 /* ---------- messages at the bottom ---------- */
-export function toast(msg, undo) {
-  const b = $('#toast'); toast.undo = undo; b.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button data-do="undo">${t('Αναίρεση', 'Undo')}</button>` : ''}`;
+export function toast(msg, undo, label) {
+  const b = $('#toast'); toast.undo = undo; b.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button data-do="undo">${label || t('Αναίρεση', 'Undo')}</button>` : ''}`;
   b.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => b.classList.remove('on'), 7000);
 }
 export function save(name, content, mime) {

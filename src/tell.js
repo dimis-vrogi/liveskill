@@ -17,6 +17,7 @@ const T = {
   certs: d => ({ s: [`Πιστοποιητικά που λήγουν: ${d.rows.length}`, `Certificates about to expire: ${d.rows.length}`], l: [d.rows.map(r => `${r.person}: ${r.name}, ${r.date}`), d.rows.map(r => `${r.person}: ${r.name}, ${r.date}`)], b: ['Δείτε τα πιστοποιητικά', 'See the certificates'] }),
   slow: d => ({ s: ['Η απόδειξή σου περιμένει μία εβδομάδα', 'Your proof has waited a week'], l: [[`Δεξιότητα: ${d.skill[0]}. Μπορείς να ζητήσεις την επιβεβαίωση από άλλον συνάδελφο.`], [`Skill: ${d.skill[1]}. You can ask another colleague to confirm it.`]], b: ['Διάλεξε άλλον', 'Choose someone else'] }),
   weekly: d => ({ s: ['Η άσκηση της εβδομάδας', 'This week’s practice task'], l: [[`${d.skill[0]}: ${d.task[0]}`, ...(d.safe[0] ? [d.safe[0]] : []), 'Μόνο εσύ το βλέπεις.'], [`${d.skill[1]}: ${d.task[1]}`, ...(d.safe[1] ? [d.safe[1]] : []), 'Only you see this.']], b: ['Άνοιξε τη σελίδα σου', 'Open your page'] }),
+  wish: d => ({ s: [`Πρόταση για νέα δεξιότητα: ${d.name}`, `A new skill was suggested: ${d.name}`], l: [[`Το πρότεινε: ${d.by}. Αν ταιριάζει, την προσθέτετε στη λίστα με ένα πάτημα.`], [`Suggested by ${d.by}. If it fits, you add it to the list with one press.`]], b: ['Δείτε την πρόταση', 'See the suggestion'] }),
   company: d => ({ s: [`Νέα εταιρεία περιμένει: ${d.name}`, `A new company is waiting: ${d.name}`], l: [['Δείτε ποιος την έφτιαξε και ενεργοποιήστε την, για να προσθέσει τα άτομά της.'], ['See who created it and activate it, so that it can add its people.']], b: ['Δείτε την', 'See it'] }),
   summary: d => ({ s: ['Η σύνοψη του εξαμήνου είναι έτοιμη', 'Your six-month summary is ready'], l: [['Δες τι επιβεβαιώθηκε και ποιοι στόχοι έκλεισαν. Η εταιρεία βλέπει ακριβώς την ίδια σύνοψη.'], ['See what was confirmed and which goals you reached. Your company sees exactly the same summary.']], b: ['Δες τη σύνοψη', 'See the summary'] }),
 };
@@ -50,6 +51,6 @@ export async function tell(q, members, kind, d) {
       told = true;
     }
     /* Email when there is no other way, or when the person asked for it as well */
-    if (p.email && p.verified && prefs.mail !== false && (!told || prefs.mail === true)) await post(q, { key: key && `mail ${key}`, user: p.user, company: p.company_id, to: p.email, subject, body: { lang: p.lang, name: p.name, friend: !['certs', 'company'].includes(kind), lines, button, url }, when });
+    if (p.email && p.verified && prefs.mail !== false && (!told || prefs.mail === true)) await post(q, { key: key && `mail ${key}`, user: p.user, company: p.company_id, to: p.email, subject, body: { lang: p.lang, name: p.name, friend: !['certs', 'company', 'wish'].includes(kind), lines, button, url }, when });
   }
 }

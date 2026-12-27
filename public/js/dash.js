@@ -3,6 +3,7 @@
 import { S, D, t, L, H, esc, icon, quote, many, day0, plus, iso, at, gap, date, me, mine, skills, skill, team, person, lvl, able, risks, own, openGoals, mainGoal, proofsOf, forMe, left, first, call, stairs, only, face, named, goalState, chip, daysLeft, head, btn, dot } from './core.js';
 import { weekTask, streak, sendBtn } from './me.js';
 import { steps } from './co.js';
+import { tipsBox } from './ideas.js';
 
 const loc = () => S.lang === 'el' ? 'el-GR' : 'en-GB';
 const go = (href, label) => `<a class="link" href="${href}">${label}</a>`;
@@ -10,18 +11,19 @@ const box = (id, title, body, more = '', cls = '') => `<section class="box ${cls
 const none = x => `<p class="mut">${x}</p>`;
 
 /* ---------- everything with a date ---------- */
-const KIND = { goal: ['Στόχος', 'Goal', 'flag'], team: ['Ομαδικός στόχος', 'Team goal', 'people'], cert: ['Πιστοποιητικό', 'Certificate', 'card'] };
+const KIND = { goal: ['Στόχος', 'Goal', 'flag'], team: ['Ομαδικός στόχος', 'Team goal', 'people'], cert: ['Πιστοποιητικό', 'Certificate', 'card'], step: ['Βήμα του πλάνου', 'Step of the plan', 'spark'] };
 export function dates(co) {
   const out = [], who = id => co ? `${esc(person(id).name)}: ` : '', open = co ? '/app/team-goals' : '/app/goals';
   for (const g of D().goals) if ((co || g.who === mine()) && !skill(g.s).off && !person(g.who).gone) out.push({ on: g.reached ? iso(at(g.reached)) : g.due, k: 'goal', title: who(g.who) + H(skill(g.s).name), sub: t(`Επίπεδο ${g.n}`, `Level ${g.n}`), href: open, done: !!g.reached, bad: goalState(g) === 'late' });
   for (const g of D().teamGoals) if (!skill(g.s).off) { const have = D().count[g.s] || 0; out.push({ on: g.reached ? iso(at(g.reached)) : g.due, k: 'team', title: H(skill(g.s).name), sub: t(`${have} από ${g.people} άτομα στο επίπεδο ${g.n}`, `${have} of ${g.people} people at level ${g.n}`), href: co ? '/app/team-goals' : '/app/today', done: !!g.reached, bad: !g.reached && gap(g.due) < 0 }); }
   for (const c of D().certs) if (c.expires && (co || c.who === mine()) && !person(c.who).gone) out.push({ on: c.expires, k: 'cert', title: who(c.who) + esc(c.name), sub: c.renew ? t('Θεώρηση έως τότε', 'Renew by then') : t('Λήγει', 'Expires'), href: co ? '/app/certificates' : '/app/certs', bad: left(c) < 0, soon: left(c) >= 0 && left(c) <= 60 });
+  for (const x of D().steps) if (x.due && !x.wish && x.side === (co ? 'co' : 'me')) out.push({ on: x.done ? iso(at(x.done)) : x.due, k: 'step', title: esc(x.text), sub: x.s ? H(skill(x.s).name) : co ? t('Της εταιρείας', 'The company’s') : t('Μόνο εσύ το βλέπεις', 'Only you see this'), href: co ? '/app/advice#plan' : '/app/ideas#plan', done: !!x.done, bad: !x.done && gap(x.due) < 0 });
   return out.sort((a, b) => a.on < b.on ? -1 : a.on > b.on ? 1 : 0);
 }
-const when = e => e.done ? chip('', t('Επιτεύχθηκε', 'Reached')) : e.bad ? chip('bad', e.k === 'cert' ? t('Έληξε', 'Expired') : t('Εκπρόθεσμος', 'Overdue')) : gap(e.on) === 0 ? chip('wait', t('Σήμερα', 'Today')) : gap(e.on) === 1 ? chip('wait', t('Αύριο', 'Tomorrow')) : gap(e.on) <= 60 ? chip(e.soon || gap(e.on) <= 7 ? 'wait' : 'plain', t(`σε ${gap(e.on)} ημέρες`, `in ${gap(e.on)} days`)) : chip('plain', date(e.on));
+const when = e => e.done ? chip('', e.k === 'step' ? t('Έγινε', 'Done') : t('Επιτεύχθηκε', 'Reached')) : e.bad ? chip(e.k === 'step' ? 'wait' : 'bad', e.k === 'cert' ? t('Έληξε', 'Expired') : e.k === 'step' ? t('Πέρασε', 'Past') : t('Εκπρόθεσμος', 'Overdue')) : gap(e.on) === 0 ? chip('wait', t('Σήμερα', 'Today')) : gap(e.on) === 1 ? chip('wait', t('Αύριο', 'Tomorrow')) : gap(e.on) <= 60 ? chip(e.soon || gap(e.on) <= 7 ? 'wait' : 'plain', t(`σε ${gap(e.on)} ημέρες`, `in ${gap(e.on)} days`)) : chip('plain', date(e.on));
 const row = e => { const d = at(e.on); return `<li><time class="day k-${e.k}" datetime="${e.on}"><small>${esc(d.toLocaleDateString(loc(), { month: 'short' }))}</small><b>${d.getDate()}</b></time><a href="${e.href}"><b>${e.title}</b><span>${H(KIND[e.k].slice(0, 2))}, ${e.sub}</span></a>${when(e)}</li>`; };
 function deadlines(co) {
-  const all = dates(co), late = all.filter(e => e.bad && !e.done), next = [...late, ...all.filter(e => !e.done && !e.bad)], past = all.filter(e => e.done).reverse(), list = S.pastDates ? past : next, some = list.slice(0, 6);
+  const all = dates(co).filter(e => e.k !== 'step'), late = all.filter(e => e.bad && !e.done), next = [...late, ...all.filter(e => !e.done && !e.bad)], past = all.filter(e => e.done).reverse(), list = S.pastDates ? past : next, some = list.slice(0, 6);
   const tab = (v, label) => `<button type="button" data-do="when" data-v="${v}" aria-pressed="${!!S.pastDates === !!v}">${label}</button>`;
   return box('dates', t('Προθεσμίες', 'Deadlines'), some.length ? `<ul class="when">${some.map(row).join('')}</ul>` : none(S.pastDates ? t('Τίποτα ολοκληρωμένο ακόμη.', 'Nothing completed yet.') : t('Δεν έρχεται κάποια προθεσμία.', 'No deadlines coming up.')), `<div class="tabs" role="group" aria-label="${t('Ποιες προθεσμίες', 'Which deadlines')}">${tab('', t('Επόμενες', 'Upcoming'))}${tab('1', t('Ολοκληρωμένες', 'Completed'))}</div>`);
 }
@@ -57,9 +59,10 @@ const teamGoals = co => {
 /* ---------- the employee's boxes ---------- */
 const MY = {
   goal: { name: ['Ο στόχος σου', 'Your goal'], big: 1, draw() {
-    const id = mine(), g = mainGoal(id), can = Object.values(D().can).some(x => Object.keys(x).some(m => m !== id)); if (!g) return `<section class="field box-goal" data-w="goal"><h2>${t('Διάλεξε τον επόμενο στόχο σου', 'Pick your next goal')}</h2><p>${can ? t('Ο προπονητής έχει τρεις ιδέες από το αρχείο σου.', 'The coach has three ideas from your record.') : t('Στην ομάδα δεν έχει ακόμη κανείς αρκετό επίπεδο για να επιβεβαιώσει. Ζήτησε από τον υπεύθυνο να βάλει τα αρχικά επίπεδα.', 'Nobody in the team has a high enough level to confirm yet. Ask your manager to enter the starting levels.')}</p><div class="row"><a class="btn" href="/app/goals">${t('Δες τις ιδέες', 'See the ideas')}</a>${sendBtn('', '', 'line')}</div></section>`;
+    const id = mine(), g = mainGoal(id), can = Object.values(D().can).some(x => Object.keys(x).some(m => m !== id)); if (!g) return `<section class="field box-goal" data-w="goal"><h2>${t('Διάλεξε τον επόμενο στόχο σου', 'Pick your next goal')}</h2><p>${can ? t('Υπάρχουν ήδη ιδέες από το αρχείο σου.', 'There are already ideas from your record.') : t('Στην ομάδα δεν έχει ακόμη κανείς αρκετό επίπεδο για να επιβεβαιώσει. Ζήτησε από τον υπεύθυνο να βάλει τα αρχικά επίπεδα.', 'Nobody in the team has a high enough level to confirm yet. Ask your manager to enter the starting levels.')}</p><div class="row"><a class="btn" href="/app/goals">${t('Δες τις ιδέες', 'See the ideas')}</a>${sendBtn('', '', 'line')}</div></section>`;
     const n = lvl(id, g.s) ?? 0, w = proofsOf(id).find(p => p.state === 'wait' && p.s === g.s);
     return `<section class="field goal box-goal" data-w="goal"><div class="stack"><span class="tag">${icon('eye')}${t('Ο στόχος σου, τον βλέπει και η εταιρεία', 'Your goal, your company sees it too')}</span><h2>${H(skill(g.s).name)}</h2><p>${t('Από', 'From')} <strong>${n}, ${esc(own(n))}</strong> ${t('σε', 'to')} <strong>${g.n}, ${esc(own(g.n))}</strong>, ${t('έως', 'by')} ${date(g.due)}</p><p>${esc(g.how)}</p>${w ? `<p><strong>${w.ask ? esc(dot(t(`Μία απόδειξη περιμένει επιβεβαίωση από: ${person(w.ask).name}`, `One proof is waiting for ${person(w.ask).name}`))) : t('Μία απόδειξη περιμένει έναν έμπειρο συνάδελφο.', 'One proof is waiting for an experienced colleague.')}</strong></p>` : ''}<div class="row">${sendBtn(g.s, g.n)}</div></div>${stairs(n, g.n)}</section>`; } },
+  tips: { name: ['Προτάσεις', 'Suggestions'], big: 1, draw: () => tipsBox('me') },
   asks: { name: ['Περιμένουν εσένα', 'Waiting for you'], big: 1, draw: asking },
   dates: { name: ['Προθεσμίες', 'Deadlines'], big: 1, draw: () => deadlines(false) },
   skills: { name: ['Οι δεξιότητές σου', 'Your skills'], big: 1, draw() {
@@ -76,6 +79,7 @@ const MY = {
 const CO_ = {
   start: { name: ['Για να ξεκινήσετε', 'To get started'], big: 1, draw() { const all = steps(); return D().co.sandbox || all.every(x => x.done) ? '' : `<section class="field" data-w="start"><h2>${t('Για να ξεκινήσετε', 'To get started')}</h2><ol class="todo">${all.map((x, i) => `<li class="${x.done ? 'done' : ''}"><b class="n">${x.done ? '✓' : i + 1}</b><div><h3>${x.h}</h3>${x.done ? '' : `<p>${x.p}</p>`}</div>${x.done ? '' : x.b}</li>`).join('')}</ol></section>`; } },
   asks: { name: ['Περιμένουν εσάς', 'Waiting for you'], big: 1, draw: () => asking().replace(t('Περιμένουν εσένα', 'Waiting for you'), t('Περιμένουν εσάς', 'Waiting for you')).replaceAll(t('Δες την', 'Look at it'), t('Δείτε την', 'Look at it')) },
+  tips: { name: ['Προτάσεις', 'Suggestions'], big: 1, draw: () => Object.keys(D().can).length ? tipsBox('co') : '' },      /* a company with no levels yet has its first steps to do */
   dates: { name: ['Προθεσμίες', 'Deadlines'], big: 1, draw: () => deadlines(true) },
   cover: { name: ['Ποιες δουλειές καλύπτονται', 'Which jobs are covered'], big: 1, draw() {
     const rk = new Set(risks().map(s => s.id)), list = skills().filter(s => s.tech).sort((a, b) => rk.has(b.id) - rk.has(a.id)).slice(0, 8);
@@ -116,6 +120,6 @@ export function bell(co) {
   if (m.operator && m.waiting) own.push({ text: t(m.waiting === 1 ? '1 εταιρεία περιμένει ενεργοποίηση' : `${m.waiting} εταιρείες περιμένουν ενεργοποίηση`, m.waiting === 1 ? '1 company is waiting to be activated' : `${m.waiting} companies are waiting to be activated`), href: '/app/admin' });
   if (m.owner && m.hasPass && !m.recovery && !D().on.mail && !D().co.sandbox) own.push({ text: t('Κρατήστε έναν κωδικό ανάκτησης, για να μη μείνετε εκτός αν ξεχάσετε τον κωδικό σας', 'Keep a recovery code, so that a forgotten password does not lock you out'), href: '/app/account' });
   const out = forMe().map(p => ({ text: t(`${esc(person(p.who).name)} ζητά επιβεβαίωση: ${H(skill(p.s).name)}`, `${esc(person(p.who).name)} asks for confirmation: ${H(skill(p.s).name)}`), href: co ? '/app/confirm' : '/app/today' }));
-  for (const e of dates(co)) if (!e.done && (e.bad || (gap(e.on) >= 0 && gap(e.on) <= 7))) out.push({ text: `${e.title}: ${e.bad ? (e.k === 'cert' ? t('έληξε', 'expired') : t('εκπρόθεσμος στόχος', 'overdue goal')) : gap(e.on) === 0 ? t('σήμερα', 'today') : t(`σε ${many(gap(e.on), 'ημέρα', 'ημέρες')}`, `in ${many(gap(e.on), 'day', 'days')}`)}`, href: e.href });
+  for (const e of dates(co)) if (!e.done && (e.bad || (gap(e.on) >= 0 && gap(e.on) <= 7))) out.push({ text: `${e.title}: ${e.bad ? (e.k === 'cert' ? t('έληξε', 'expired') : e.k === 'step' ? t('βήμα που πέρασε η ημερομηνία του', 'a step past its date') : t('εκπρόθεσμος στόχος', 'overdue goal')) : gap(e.on) === 0 ? t('σήμερα', 'today') : t(`σε ${many(gap(e.on), 'ημέρα', 'ημέρες')}`, `in ${many(gap(e.on), 'day', 'days')}`)}`, href: e.href });
   return [...own, ...out];
 }

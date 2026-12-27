@@ -45,7 +45,7 @@ Every setting is explained in `.env.example`.
 
 | What | How |
 |---|---|
-| AI answers of the coach | Set `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` together with `AI_MODEL`. Without a key the ready questions still work. |
+| AI for the suggestions and the coach | Set `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` together with `AI_MODEL`. Set a monthly spending limit where you make the key. Without a key, built-in rules write the suggestions, and the coach's ready questions still work. `/app/admin` shows whether it is on. |
 | Continue with Google | In Google Cloud, make an OAuth client of type "Web application" with the redirect address `https://your-address/auth/google/back`, then fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. |
 | Slack | Create the app from `docs/slack-app.yaml`, then fill in `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. To let other companies install it, switch on Public Distribution in Slack. Each company then connects from its Settings. |
 | Microsoft Teams | Nothing to set here. Microsoft asks each company for its own bot, and the steps are in the website under Settings. One shared bot becomes possible once the app is in the Teams store. |
@@ -57,7 +57,8 @@ Every setting is explained in `.env.example`.
 These rules live in the database itself (`src/migrations/001-start.sql`), not only in the code of the website, and the tests try to break them.
 
 - A company never reads another company's data.
-- A manager sees confirmed skills, all goals and certificates. Never the coach, the streaks, or a proof that was not confirmed.
+- A manager sees confirmed skills, all goals and certificates. Never the coach, the streaks, what was suggested to someone, their own plan, or a proof that was not confirmed.
+- The company's plan is seen by its managers.
 - A waiting proof is seen by its sender and by the colleague who can confirm it.
 - Nobody confirms their own proof, and nobody confirms a level they do not have.
 
@@ -76,7 +77,7 @@ Supabase's free plan makes no automatic copies; its paid plan does. Each company
 | `server.js` | Starts everything |
 | `src/` | The server: accounts, company, proofs, coach, messages, Slack, Teams, public and legal pages |
 | `src/migrations/` | The database. For a change later, add a file `002-….sql`; it runs once at the next start |
-| `public/js/` | The pages: `me.js` for employees, `co.js` for companies, `person.js` for one person, `import.js` for the Excel import, `tour.js` for the tour, `forms.js` for the dialogs, `gate.js` for signing in |
+| `public/js/` | The pages: `me.js` for employees, `co.js` for companies, `person.js` for one person, `ideas.js` for the suggestions and the plan, `import.js` for the Excel import, `tour.js` for the tour, `forms.js` for the dialogs, `gate.js` for signing in |
 | `public/js/content.js` | The ready skill lists, tasks and courses |
 | `test/` | The tests |
 
@@ -90,13 +91,25 @@ Payments. There is no price on the website, and a charge is agreed in writing wi
 
 ## Calendar links and recovery codes
 
-`src/calendar.js` gives each person a private address (`/cal/....ics`) that Google Calendar, Outlook or Apple Calendar reads: open goals, team goals and certificate dates. Managers can also have one for the whole company. Only a fingerprint of the address is stored, and it stops when the person leaves, stops being a manager, or makes a new one.
+`src/calendar.js` gives each person a private address (`/cal/....ics`) that Google Calendar, Outlook or Apple Calendar reads: open goals, team goals, certificate dates and the steps of their plan. Managers can also have one for the whole company. Only a fingerprint of the address is stored, and it stops when the person leaves, stops being a manager, or makes a new one.
 
 A recovery code (Account page) lets someone back in at `/recover` without email. It works once.
 
 ## One person's page
 
 Every name on the company side opens `/app/person/<id>`: skills, open and finished goals, certificates, what was confirmed and by whom, and the jobs that stop when this person is away. It says at the bottom what the manager does not see. The employee can open the same page about themselves at `/app/seen`, "What your company sees". Both are drawn by `facts` in `public/js/person.js`, so they cannot differ.
+
+## Suggestions and the plan
+
+`/app/ideas` (employee) and `/app/advice` (company) are the same page: a field, the skills and the steps that come back, and a plan with dates that they go into. Each dashboard has a smaller version of it.
+
+- `public/js/suggest.js` holds the rules. They run in the browser, so what someone writes is not sent anywhere. They know the words that people use for each skill, what usually goes with a wish such as "I want to become a project manager", and skills that a company of that kind often lacks. Add wishes in `WANTS` and skills in `MORE`.
+- `src/suggest.js` asks the AI, when it is switched on. An employee agrees first, and their names are taken out (`src/hide.js`). For the company it sends only what the manager wrote, the plan and numbers per skill. The answer comes back as data and every part of it is checked: unknown skills and courses are dropped, and levels follow the person's record. If the AI fails, the rules answer.
+- The page always says whether AI wrote the suggestions. The last answer of the AI is kept until the person deletes it or asks again.
+- An employee can suggest a skill that is not on the company's list. It appears in the company's plan with their name.
+- `src/ai.js` makes the call for both the suggestions and the coach, with the daily limits `AI_PER_PERSON_A_DAY` and `AI_TOTAL_A_DAY`.
+
+The example team that opens first, and the first type at sign-up, is the first one in `TYPES` in `public/js/content.js`.
 
 ## Import from Excel
 

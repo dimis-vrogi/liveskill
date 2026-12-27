@@ -32,6 +32,8 @@ export function routes(db) {
         teamGoals: me.gone ? [] : await q(`SELECT g.id, g.skill_id AS s, g.people, g.level AS n, g.due, g.reached_at AS reached FROM team_goals g WHERE g.dropped_at IS NULL ORDER BY g.due`),
         certs: await q(`SELECT c.id, c.member_id AS who, c.name, c.issued, c.expires, c.renew, c.kept, (SELECT array_agg(days ORDER BY days DESC) FROM cert_reminders r WHERE r.cert_id = c.id AND r.expires = c.expires) AS told FROM certs c WHERE c.removed_at IS NULL ORDER BY c.expires NULLS LAST, c.name`),
         badges: await q(`SELECT id, token, skill_id AS s, level AS n, person, confirmed_on AS day FROM badges WHERE revoked_at IS NULL ORDER BY created_at`),
+        steps: await q(`SELECT s.id, s.side, s.skill_id AS s, s.text, s.wish, s.course, s.due, s.done_at AS done, m.name AS by FROM steps s JOIN members m ON m.id = s.member_id WHERE s.done_at IS NULL OR s.done_at > now() - interval '30 days' ORDER BY s.done_at NULLS FIRST, s.due NULLS LAST, s.created_at`),
+        tips: Object.fromEntries((await q(`SELECT side, asked, months, data, created_at AS at FROM tips`)).filter(x => x.side === 'me' || me.manager).map(x => [x.side, { ai: true, asked: x.asked, months: x.months, ...x.data, at: x.at }])),
       };
     });
     const count = {}; if (!me.gone) for (const g of data.teamGoals) count[g.s] = Object.values(data.can[g.s] || {}).filter(n => n >= g.n).length;
@@ -63,7 +65,8 @@ export function routes(db) {
       goals: await q(`SELECT g.member_id, s.name_el AS skill, g.level, g.due, g.how, g.created_at, g.reached_at, g.dropped_at FROM goals g JOIN skills s ON s.id = g.skill_id JOIN members m ON m.id = g.member_id WHERE m.user_id = $1`, [me.user]),
       certificates: await q(`SELECT c.member_id, c.name, c.issued, c.expires, c.kept, c.removed_at FROM certs c JOIN members m ON m.id = c.member_id WHERE m.user_id = $1`, [me.user]),
       badges: await q(`SELECT b.token, b.person, b.skill_el, b.level, b.confirmed_on, b.created_at, b.revoked_at FROM badges b JOIN members m ON m.id = b.member_id WHERE m.user_id = $1`, [me.user]),
-      coach: await q(`SELECT question, answer, created_at FROM coach WHERE user_id = $1 ORDER BY id`, [me.user]), sign_ins: await q(`SELECT agent, created_at, seen_at FROM sessions WHERE user_id = $1`, [me.user]),
+      coach: await q(`SELECT question, answer, created_at FROM coach WHERE user_id = $1 ORDER BY id`, [me.user]), ai_suggestions: await q(`SELECT side, asked, months, data, created_at FROM tips WHERE user_id = $1`, [me.user]),
+      plan: await q(`SELECT x.member_id, s.name_el AS skill, x.text, x.due, x.done_at, x.created_at FROM steps x JOIN members m ON m.id = x.member_id LEFT JOIN skills s ON s.id = x.skill_id WHERE m.user_id = $1 AND x.side = 'me' ORDER BY x.created_at`, [me.user]), sign_ins: await q(`SELECT agent, created_at, seen_at FROM sessions WHERE user_id = $1`, [me.user]),
       messages_sent: await q(`SELECT channel, subject, created_at, sent_at FROM outbox WHERE user_id = $1 ORDER BY created_at`, [me.user]),
     }));
     send(c.req, c.res, 200, JSON.stringify(data, null, 1), { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="liveskill-my-data.json"' });
@@ -75,7 +78,7 @@ export function routes(db) {
     await db.system(async q => {
       const own = await q(`SELECT c.name FROM members m JOIN companies c ON c.id = m.company_id WHERE m.user_id = $1 AND m.owner AND NOT c.sandbox`, [me.user]);
       if (own.length) throw new Oops(400, `Είστε υπεύθυνος για: ${own.map(x => x.name).join(', ')}. Διαγράψτε πρώτα την εταιρεία από τις ρυθμίσεις της.`, `You are the owner of: ${own.map(x => x.name).join(', ')}. Delete the company from its settings first.`, 'owner');
-      await q(`DELETE FROM proofs WHERE state IN ('wait', 'back') AND member_id IN (SELECT id FROM members WHERE user_id = $1)`, [me.user]); await q(`UPDATE badges SET revoked_at = now() WHERE revoked_at IS NULL AND member_id IN (SELECT id FROM members WHERE user_id = $1)`, [me.user]);
+      await q(`DELETE FROM proofs WHERE state IN ('wait', 'back') AND member_id IN (SELECT id FROM members WHERE user_id = $1)`, [me.user]); await q(`DELETE FROM steps WHERE side = 'me' AND member_id IN (SELECT id FROM members WHERE user_id = $1)`, [me.user]); await q(`UPDATE badges SET revoked_at = now() WHERE revoked_at IS NULL AND member_id IN (SELECT id FROM members WHERE user_id = $1)`, [me.user]);
       await q(`DELETE FROM ext_users WHERE member_id IN (SELECT id FROM members WHERE user_id = $1)`, [me.user]); await q(`UPDATE members SET email = NULL, left_at = coalesce(left_at, now()), manager = false WHERE user_id = $1`, [me.user]);
       await q(`DELETE FROM users WHERE id = $1`, [me.user]);
     });

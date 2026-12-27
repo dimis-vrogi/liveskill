@@ -4,7 +4,7 @@
 
 export const LEVELS = [['Όχι ακόμα', 'Not yet'], ['Με βοήθεια', 'With help'], ['Χωρίς βοήθεια', 'Works alone'], ['Το διδάσκει', 'Can teach it', 'Το διδάσκεις']];
 
-/* The six skills that both company types share */
+/* The six skills that every kind of company shares */
 export const SHARED = [
   { id: 's1', name: ['Πρωτοβουλία', 'Initiative'], good: ['Πρότεινες μια βελτίωση και την έκανες', 'You suggested an improvement and made it'] },
   { id: 's2', name: ['Επαγγελματισμός', 'Professionalism'], good: ['Κράτησες ό,τι συμφώνησες για έναν μήνα', 'You kept every agreement for a month'] },
@@ -14,9 +14,36 @@ export const SHARED = [
   { id: 's6', name: ['Επίλυση προβλημάτων', 'Problem solving'], good: ['Βρήκες λύση χωρίς να σταματήσει η δουλειά', 'You found a fix without stopping the job'] },
 ];
 
+const SITE = ['Στο εργοτάξιο μόνο με μέσα προστασίας και αφού ενημερωθείς για τους κινδύνους της ημέρας.', 'On site only with protective gear, and after you hear about the day’s hazards.'];
 const POWER_OFF = ['Πάντα με κομμένο ρεύμα και με αδειούχο ηλεκτρολόγο παρόντα.', 'Always with the power off and a licensed electrician present.'];
 
 export const TYPES = {
+  pm: {
+    name: ['Διαχείριση έργων και κατασκευών', 'Project and construction management'], short: ['Διαχείριση έργων', 'Project management'],
+    usual: ['Αναφορά, έγγραφο ή φωτογραφία από το έργο', 'Report, document or photo from the project'],
+    confirms: ['Διευθυντής έργου ή έμπειρος μηχανικός', 'Project manager or senior engineer'],
+    remind: ['Email ή κινητό', 'Email or phone'],
+    audit: ['ISO 9001, παράγραφος 7.2', 'ISO 9001, clause 7.2'],
+    skills: [
+      { id: 'p1', name: ['Χρονοπρογραμματισμός', 'Planning and scheduling'], good: ['Ενημερωμένο πρόγραμμα με την κρίσιμη διαδρομή', 'Updated schedule with its critical path'] },
+      { id: 'p2', name: ['Έλεγχος κόστους', 'Cost control'], good: ['Μηνιαία αναφορά κόστους με τις αποκλίσεις', 'Monthly cost report with the variances'] },
+      { id: 'p3', name: ['Διαχείριση συμβάσεων', 'Contract administration'], good: ['Επιστολή που δείχνει τον σωστό όρο της σύμβασης', 'Letter that points to the right contract clause'] },
+      { id: 'p4', name: ['Επίβλεψη εργοταξίου', 'Site supervision'], good: ['Ημερήσια αναφορά με φωτογραφίες', 'Daily site report with photos'], safe: SITE },
+      { id: 'p5', name: ['Έλεγχος ποιότητας', 'Quality control'], good: ['Έντυπο επιθεώρησης ή μη συμμόρφωση που έκλεισε', 'Inspection form, or a non-conformity that was closed'], safe: SITE },
+      { id: 'p6', name: ['Ασφάλεια εργοταξίου', 'Site safety'], good: ['Έλεγχος ασφάλειας με τις ενέργειες που ακολούθησαν', 'Safety check with the actions that followed'], safe: ['Αν δεις άμεσο κίνδυνο, σταμάτα την εργασία και ειδοποίησε αμέσως τον συντονιστή ασφάλειας.', 'If you see immediate danger, stop the work and tell the safety coordinator at once.'] },
+      { id: 'p7', name: ['Έλεγχος μελετών', 'Design review'], good: ['Σχέδιο ή μοντέλο με τα σχόλιά σου', 'Drawing or model with your comments'] },
+      { id: 'p8', name: ['Διαχείριση κινδύνων', 'Risk management'], good: ['Μητρώο κινδύνων με υπεύθυνο για τον καθένα', 'Risk register with an owner for each risk'] },
+      { id: 'p9', name: ['Διαχείριση εγγράφων', 'Document control'], good: ['Κατάλογος διαβιβάσεων με τις τελευταίες εκδόσεις', 'Transmittal log with the latest revisions'] },
+      { id: 'p10', name: ['Δοκιμές και παράδοση', 'Testing and handover'], good: ['Πρωτόκολλο δοκιμής με όλες τις υπογραφές', 'Test record with every signature'] },
+    ],
+    kinds: [
+      { id: 'doc', name: ['Αναφορά ή έγγραφο', 'Report or document'] }, { id: 'photo', name: ['Φωτογραφία', 'Photo'] }, { id: 'form', name: ['Υπογεγραμμένο έντυπο', 'Signed form'] },
+      { id: 'seen', name: ['Παρατήρηση στο έργο', 'Seen on the project'] }, { id: 'msg', name: ['Μήνυμα', 'Message'] }, { id: 'other', name: ['Άλλο', 'Other'] },
+    ],
+    certs: [['Άδεια μηχανικού (ΤΕΕ)', 'Engineer’s licence (TEE)'], ['PMP', 'PMP'], ['Συντονιστής ασφάλειας και υγείας', 'Health and safety coordinator'],
+      ['Πρώτες βοήθειες', 'First aid'], ['Εργασία σε ύψος', 'Work at height'], ['Εσωτερικός επιθεωρητής ISO 9001', 'ISO 9001 internal auditor'], ['PRINCE2', 'PRINCE2']],
+  },
+
   con: {
     name: ['Εργολάβοι και συντήρηση', 'Contractors and maintenance'], short: ['Εργολάβοι', 'Contractors'],
     usual: ['Φωτογραφία ή υπογεγραμμένο έντυπο', 'Photo or signed form'],
@@ -70,6 +97,10 @@ export const TYPES = {
   },
 };
 
+/* The kinds of company, in the order they are offered. An unknown one becomes the first. */
+export const KINDS = Object.keys(TYPES);
+export const kindOf = x => KINDS.includes(x) ? x : KINDS[0];
+
 /* The coach's weekly task, by the level the person is working towards */
 export const TASKS = {
   1: [['Παρακολούθησε έναν συνάδελφο σε μία τέτοια δουλειά και γράψε τρία βήματα που είδες.', 'Watch a colleague do one such job and write down three steps you saw.'],
@@ -80,8 +111,91 @@ export const TASKS = {
       ['Γράψε μισή σελίδα: τα τρία λάθη που βλέπεις πιο συχνά και πώς τα αποφεύγεις.', 'Write half a page: the three mistakes you see most and how to avoid them.']],
 };
 
-/* Real, free courses, checked on 26 December 2026. A skill with none says so. */
+/* One practice step for each ready skill, to level 1 and to level 2. It comes before the general ones above. At level 3 people teach, so the general ones fit every skill. */
+const PRACTICE = {
+  p1: [['Πάρε το πρόγραμμα του έργου και βρες ποιες εργασίες, αν καθυστερήσουν, πάνε πίσω την παράδοση. Δείξε τη λίστα σε όποιον το κρατά.', 'Take the project schedule and find which tasks delay the handover if they slip. Show your list to whoever keeps it.'],
+    ['Κράτα εσύ το πρόγραμμα ενός τμήματος για έναν μήνα και σύγκρινε κάθε εβδομάδα τι προβλεπόταν με τι έγινε.', 'Keep the schedule of one section for a month, and every week compare what was planned with what happened.']],
+  p2: [['Πάρε την τελευταία αναφορά κόστους και βρες τις τρεις μεγαλύτερες αποκλίσεις. Ρώτα όποιον τη φτιάχνει γιατί προέκυψαν.', 'Take the last cost report and find the three biggest variances. Ask whoever writes it why they came up.'],
+    ['Φτιάξε εσύ την επόμενη μηνιαία αναφορά κόστους για ένα τμήμα και ζήτα έναν έλεγχο πριν φύγει.', 'Write the next monthly cost report for one section, and ask for a check before it goes out.']],
+  p3: [['Διάβασε μία σύμβαση υπεργολάβου και γράψε σε μισή σελίδα τις προθεσμίες, τις πληρωμές και τις ρήτρες της.', 'Read one subcontract and write its deadlines, payments and penalties on half a page.'],
+    ['Χειρίσου μία αλλαγή ή απαίτηση από την αρχή: ποιος όρος ισχύει, τι κοστίζει, τι απαντάτε. Ζήτα έναν έλεγχο πριν σταλεί.', 'Handle one variation or claim from the start: which clause applies, what it costs, what you answer. Ask for a check before it is sent.']],
+  p4: [['Κάνε τον πρωινό γύρο του εργοταξίου με τον επιβλέποντα και γράψε εσύ την ημερήσια αναφορά.', 'Walk the site in the morning with the supervisor and write that day’s report yourself.'],
+    ['Επίβλεψε μία εργασία από την έναρξη ως την παραλαβή και γράψε κάθε μέρα τι έγινε, με φωτογραφίες.', 'Supervise one activity from its start to its acceptance, and write what was done each day, with photos.']],
+  p5: [['Κάνε μία επιθεώρηση με κάποιον έμπειρο και συμπλήρωσε εσύ το έντυπο.', 'Do one inspection with someone experienced and fill in the form yourself.'],
+    ['Κάνε μία επιθεώρηση χωρίς βοήθεια και παρακολούθησε κάθε παρατήρηση μέχρι να κλείσει.', 'Do one inspection without help and follow every remark until it is closed.']],
+  p6: [['Κάνε έναν έλεγχο ασφάλειας μαζί με τον συντονιστή και σημείωσε κάθε κίνδυνο που δεν είχες προσέξει.', 'Do one safety check with the coordinator and note every hazard that you had missed.'],
+    ['Κάνε εσύ τον επόμενο έλεγχο ασφάλειας και δείξε τα ευρήματα στον συντονιστή πριν κλείσουν.', 'Do the next safety check yourself and show the findings to the coordinator before they are closed.']],
+  p7: [['Πάρε δύο σχέδια του ίδιου χώρου, αρχιτεκτονικό και στατικό, και βρες πού δεν συμφωνούν.', 'Take two drawings of the same space, architectural and structural, and find where they disagree.'],
+    ['Έλεγξε μία μελέτη πριν φτάσει στο εργοτάξιο και γράψε τα σχόλιά σου πάνω στο σχέδιο.', 'Check one design before it reaches the site, and write your comments on the drawing.']],
+  p8: [['Γράψε πέντε πράγματα που μπορεί να καθυστερήσουν το έργο σας και ρώτα τον υπεύθυνό σου ποιο τον ανησυχεί περισσότερο.', 'Write five things that could delay your project, and ask your manager which one worries them most.'],
+    ['Κράτα το μητρώο κινδύνων για έναν μήνα και πρότεινε ένα μέτρο για καθέναν από τους τρεις μεγαλύτερους.', 'Keep the risk register for a month and propose one measure for each of the three biggest risks.']],
+  p9: [['Διάλεξε ένα σχέδιο και βρες ποια είναι η τελευταία έκδοση, ποιος την έχει πάρει και πότε.', 'Pick one drawing and find its latest revision, who has received it and when.'],
+    ['Οργάνωσε τον φάκελο ενός τμήματος ώστε κάθε έγγραφο να βρίσκεται σε ένα λεπτό. Δοκίμασέ το με έναν συνάδελφο.', 'Organise the file of one section so that any document is found within a minute. Test it with a colleague.']],
+  p10: [['Παρακολούθησε μία δοκιμή και κράτα εσύ το πρωτόκολλο.', 'Follow one test and keep its record yourself.'],
+    ['Ετοίμασε την παράδοση ενός χώρου: εκκρεμότητες, δοκιμές, υπογραφές.', 'Prepare the handover of one space: snags, tests, signatures.']],
+  c1: [['Ετοίμασε με έναν ηλεκτρολόγο την όδευση μιας καλωδίωσης και γράψε γιατί τη διάλεξε.', 'Plan one cable run with an electrician and write down why they chose that route.'],
+    ['Κάνε μία εγκατάσταση από το σχέδιο ως την ετικέτα, με κομμένο ρεύμα και αδειούχο ηλεκτρολόγο παρόντα.', 'Do one installation from the drawing to the labels, with the power off and a licensed electrician present.']],
+  c2: [['Βάλε ετικέτες σε έναν πίνακα από το σχέδιό του, με κομμένο ρεύμα και αδειούχο ηλεκτρολόγο δίπλα σου.', 'Label one panel from its drawing, with the power off and a licensed electrician beside you.'],
+    ['Συρμάτωσε έναν μικρό πίνακα με κομμένο ρεύμα και ζήτα από αδειούχο ηλεκτρολόγο να τον ελέγξει.', 'Wire a small panel with the power off, and ask a licensed electrician to check it.']],
+  c3: [['Πήγαινε σε μία βλάβη με κάποιον έμπειρο και γράψε με ποια σειρά έλεγξε τα αίτια.', 'Go to one fault with someone experienced and write the order in which they checked the causes.'],
+    ['Πριν πιάσεις την επόμενη βλάβη, γράψε τρία πιθανά αίτια και πώς θα τα ελέγξεις. Δείξε τα σε αδειούχο ηλεκτρολόγο.', 'Before you start on the next fault, write three possible causes and how you will check them. Show them to a licensed electrician.']],
+  c4: [['Κράτα εσύ το έντυπο στις επόμενες μετρήσεις και ρώτα ποιο αποτέλεσμα θα ήταν λάθος και γιατί.', 'Keep the form at the next measurements, and ask which result would be wrong and why.'],
+    ['Κάνε τις μετρήσεις μιας εγκατάστασης με αδειούχο ηλεκτρολόγο δίπλα σου και γράψε εσύ το συμπέρασμα.', 'Take the measurements of one installation with a licensed electrician beside you, and write the conclusion yourself.']],
+  c5: [['Κάνε μία συντήρηση με κάποιον έμπειρο και γράψε τους ελέγχους με τη σειρά τους.', 'Do one service with someone experienced and write the checks in their order.'],
+    ['Κάνε εσύ την επόμενη συντήρηση, χωρίς να πιάσεις ψυκτικό υγρό αν δεν έχεις πιστοποίηση.', 'Do the next service yourself, without touching refrigerant unless you are certified.']],
+  c6: [['Ετοίμασε τα υλικά για μία σύνδεση, δείξε τα πριν ξεκινήσετε και βοήθησε στη δοκιμή πίεσης.', 'Prepare the materials for one connection, show them before you start, and help with the pressure test.'],
+    ['Κάνε μία σύνδεση χωρίς βοήθεια, δοκίμασέ τη με πίεση και βγάλε φωτογραφία το μανόμετρο.', 'Make one connection without help, test it under pressure and photograph the gauge.']],
+  c7: [['Πάρε το σχέδιο της επόμενης δουλειάς και γράψε τρία πράγματα που πρέπει να ξέρει το συνεργείο.', 'Take the drawing of the next job and write three things that the crew must know.'],
+    ['Εξήγησε στο συνεργείο το σχέδιο της επόμενης δουλειάς σε πέντε λεπτά.', 'Explain the drawing of the next job to the crew in five minutes.']],
+  c8: [['Έλεγξε τον εξοπλισμό ύψους με κάποιον εκπαιδευμένο και γράψε τι κάνει ένα κομμάτι ακατάλληλο.', 'Check the height equipment with someone trained, and write what makes a piece unfit.'],
+    ['Συμπλήρωσε εσύ τη λίστα ελέγχου πριν από την επόμενη εργασία σε ύψος και δείξε τη στον υπεύθυνο πριν ανέβει κανείς.', 'Fill in the checklist before the next job at height, and show it to the person in charge before anyone goes up.']],
+  c9: [['Κάνε τον ημερήσιο έλεγχο του μηχανήματος μαζί με τον χειριστή, χωρίς να το χειριστείς.', 'Do the machine’s daily check with the operator, without operating it.'],
+    ['Αν έχεις άδεια χειριστή, κάνε μία ανύψωση με σχέδιο: βάρος, διαδρομή, ποιος δίνει το σήμα.', 'If you have an operator’s licence, do one lift with a plan: weight, path, who gives the signal.']],
+  c10: [['Πήγαινε σε μία παράδοση και γράψε τι ρώτησε ο πελάτης.', 'Go to one handover and write down what the client asked.'],
+    ['Κάνε εσύ την επόμενη παράδοση: τι έγινε, πώς λειτουργεί, υπογραφή.', 'Do the next handover: what was done, how it works, the signature.']],
+  d1: [['Διάβασε ένα pull request που έχει ήδη ελεγχθεί και σύγκρινε τα σχόλιά σου με του ελεγκτή.', 'Read a pull request that was already reviewed, and compare your comments with the reviewer’s.'],
+    ['Έλεγξε δύο pull requests και γράψε σε κάθε σχόλιο και τον λόγο.', 'Review two pull requests and give the reason with every comment.']],
+  d2: [['Γράψε μία δοκιμή για ένα σφάλμα που έχει ήδη διορθωθεί και δες τη να αποτυγχάνει στον παλιό κώδικα.', 'Write a test for a bug that is already fixed, and see it fail on the old code.'],
+    ['Στο επόμενο κομμάτι κώδικα γράψε πρώτα τις δοκιμές.', 'For your next piece of code, write the tests first.']],
+  d3: [['Κάθισε δίπλα σε κάποιον που ψάχνει ένα σφάλμα και γράψε κάθε υπόθεση που δοκίμασε.', 'Sit with someone who is hunting a bug and write every guess that they tried.'],
+    ['Στο επόμενο σφάλμα γράψε στο ticket και την αιτία, όχι μόνο τη διόρθωση.', 'On the next bug, write the cause in the ticket too, not only the fix.']],
+  d4: [['Πάρε μία προδιαγραφή και γράψε τρεις ερωτήσεις που αφήνει αναπάντητες.', 'Take one spec and write three questions that it leaves open.'],
+    ['Γράψε μία σελίδα για την επόμενη λειτουργία: τι λύνει, τι δεν κάνει, πότε θεωρείται έτοιμη.', 'Write one page for the next feature: what it solves, what it does not do, when it counts as done.']],
+  d5: [['Παρακολούθησε μία έκδοση από κοντά και γράψε τα βήματα, μαζί με το πώς γυρνάτε πίσω.', 'Follow one release closely and write its steps, including how you roll back.'],
+    ['Κάνε εσύ την επόμενη έκδοση, με κάποιον έμπειρο σε αναμονή.', 'Do the next release yourself, with someone experienced on standby.']],
+  d6: [['Εκτίμησε πέντε μικρές εργασίες πριν τις κάνεις και σημείωσε πόσο κράτησαν.', 'Estimate five small tasks before you do them, and note how long they took.'],
+    ['Εκτίμησε την επόμενη λειτουργία σε κομμάτια και γράψε τι θα άλλαζε τον χρόνο.', 'Estimate the next feature in pieces and write what would change the time.']],
+  d7: [['Βρες ποια προσωπικά δεδομένα κρατά μία εφαρμογή σας, πού, και ποιος τα βλέπει.', 'Find which personal data one of your apps keeps, where, and who can see it.'],
+    ['Έλεγξε μία λειτουργία για δικαιώματα και δεδομένα που δεν χρειάζεται και πρότεινε μία αλλαγή.', 'Check one feature for rights and data that it does not need, and propose one change.']],
+  d8: [['Παρουσίασε κάτι στην ομάδα για πέντε λεπτά και ρώτα τι δεν ήταν σαφές.', 'Present something to the team for five minutes and ask what was not clear.'],
+    ['Κάνε εσύ ένα μέρος της επόμενης παρουσίασης σε πελάτη.', 'Give one part of the next client presentation yourself.']],
+  d9: [['Φτιάξε ξανά μία αναφορά που υπάρχει ήδη και έλεγξε αν βγαίνουν τα ίδια νούμερα.', 'Rebuild a report that already exists and check that you get the same numbers.'],
+    ['Φτιάξε μία αναφορά που απαντά σε μία ερώτηση της ομάδας και γράψε από πού βγαίνει κάθε νούμερο.', 'Make a report that answers one question of the team, and write where each number comes from.']],
+  d10: [['Διάβασε δέκα κλειστά ticket και γράψε τις τρεις πιο συχνές απορίες.', 'Read ten closed tickets and write the three most common questions.'],
+    ['Απάντησε σε πέντε ticket και μετά γράψε μία σύντομη οδηγία για την πιο συχνή απορία.', 'Answer five tickets, then write a short guide for the most common question.']],
+  s1: [['Γράψε ένα πράγμα που σας καθυστερεί κάθε εβδομάδα και πες το στον υπεύθυνό σου μαζί με μία πρόταση.', 'Write one thing that slows you down every week, and tell your manager together with one proposal.'],
+    ['Διάλεξε μία μικρή βελτίωση, κάνε τη και γράψε τι άλλαξε.', 'Pick one small improvement, make it, and write what changed.']],
+  s2: [['Για δύο εβδομάδες γράφε τι υποσχέθηκες, σε ποιον και για πότε. Ό,τι δεν προλαβαίνεις, πες το πριν από την προθεσμία.', 'For two weeks, write what you promised, to whom and by when. If you will not make it, say so before the deadline.'],
+    ['Πάρε μία υποχρέωση της ομάδας για έναν μήνα και ενημέρωνε πριν σε ρωτήσουν.', 'Take on one duty of the team for a month, and give updates before anyone asks.']],
+  s3: [['Κάθε πρωί γράψε τα τρία πιο σημαντικά της ημέρας και στο τέλος τι έγινε. Κάν’ το για δύο εβδομάδες.', 'Every morning write the three most important things of the day, and at the end what got done. Do it for two weeks.'],
+    ['Σχεδίασε μία εβδομάδα από πριν, με χώρο για απρόοπτα, και σύγκρινέ τη με αυτό που έγινε.', 'Plan one week ahead, with room for surprises, and compare it with what happened.']],
+  s4: [['Στην επόμενη σύσκεψη πες σε ένα λεπτό τι έγινε, τι ακολουθεί και τι χρειάζεσαι.', 'At the next meeting, say in one minute what was done, what comes next and what you need.'],
+    ['Κάνε εσύ την επόμενη ενημέρωση της ομάδας ή του πελάτη και στείλε μετά τα βασικά σε πέντε γραμμές.', 'Give the next briefing to the team or the customer, then send the main points in five lines.']],
+  s5: [['Ζήτα από έναν συνάδελφο ένα πράγμα που θα άλλαζε στη δουλειά σου και γράψε το χωρίς να απαντήσεις αμέσως.', 'Ask a colleague for one thing they would change in your work, and write it down without answering at once.'],
+    ['Πάρε το τελευταίο σχόλιο που σου έκαναν, κάνε την αλλαγή και δείξε τη σε όποιον το έγραψε.', 'Take the last comment you got, make the change and show it to whoever wrote it.']],
+  s6: [['Στο επόμενο πρόβλημα γράψε δύο πιθανές λύσεις πριν ρωτήσεις ποια είναι η σωστή.', 'On the next problem, write two possible solutions before you ask which one is right.'],
+    ['Λύσε ένα πρόβλημα που ξανάρχεται: βρες την αιτία του και γράψε τι άλλαξες.', 'Solve a problem that keeps coming back: find its cause and write what you changed.']],
+};
+export const tasksFor = (key, level) => { const n = Math.min(3, Math.max(1, level)), own = PRACTICE[key]?.[n - 1]; return own ? [own, ...TASKS[n]] : TASKS[n]; };
+
+/* Real, free courses, checked on 26 and 27 December 2026. A skill with none says so. */
 export const COURSES = [
+  { s: ['p1', 'p2'], by: 'OpenLearn', name: ['Σχεδιασμός έργου: Gantt, κρίσιμη διαδρομή, κόστος', 'Planning a project: Gantt charts, critical path, costs'], info: ['8 ώρες, στα αγγλικά', '8 hours, in English'], url: 'https://www.open.edu/openlearn/money-business/business-strategy-studies/planning-project/content-section-0' },
+  { s: ['p3', 'p4', 'p5', 'p7', 'p9', 'p10'], by: 'Procore Learning', name: ['Construction Bootcamp: σχέδια, συμβάσεις, ποιότητα, BIM', 'Construction Bootcamp: drawings, contracts, quality, BIM'], info: ['Μικρές ενότητες, στα αγγλικά', 'Short modules, in English'], url: 'https://learn.procore.com/' },
+  { s: ['p3'], by: 'World Bank', name: ['Διαχείριση συμβάσεων στην πράξη', 'Contract management in practice'], info: ['Οδηγός PDF, στα αγγλικά', 'A PDF guide, in English'], url: 'https://thedocs.worldbank.org/en/doc/a5487590ccec42b5709816f40ae8b068-0290012024/original/Contract-Management-Practice-Procurement-Guidance-June-2024-FINAL.pdf' },
+  { s: ['p6', 'p4'], by: 'ΕΛΙΝΥΑΕ', name: ['Οδηγός καλής πρακτικής για τα κατασκευαστικά έργα', 'Good practice guide for construction works'], info: ['Οδηγός PDF, στα ελληνικά', 'A PDF guide, in Greek'], url: 'https://www.elinyae.gr/sites/default/files/2019-07/kataskeyastika%20tel2_opt.1396860788031.pdf' },
+  { s: ['p8'], by: 'OpenLearn', name: ['Διαχείριση κινδύνων', 'Risk management'], info: ['24 ώρες, στα αγγλικά', '24 hours, in English'], url: 'https://www.open.edu/openlearn/money-business/risk-management/content-section-overview' },
+  { s: ['p1', 'p10'], by: 'PMI', name: ['Kickoff: τα βασικά της διαχείρισης έργου', 'Kickoff: the basics of project management'], info: ['45 λεπτά, στα αγγλικά', '45 minutes, in English'], url: 'https://www.pmi.org/kickoff' },
   { s: ['c1', 'c2', 'c4'], by: 'Schneider Electric University', name: ['Εγκαταστάσεις χαμηλής τάσης, υπολογισμός σε 8 βήματα', 'Low-voltage installations, the calculation in 8 steps'], info: ['Μικρά μαθήματα με δωρεάν λογαριασμό, στα αγγλικά', 'Short lessons with a free account, in English'], url: 'https://www.se.com/ww/en/about-us/university/' },
   { s: ['c5'], by: 'Danfoss Learning', name: ['Ψύξη και κλιματισμός, από τα βασικά', 'Refrigeration and air conditioning, from the basics'], info: ['Μικρά μαθήματα, έως 26 γλώσσες', 'Short lessons, up to 26 languages'], url: 'https://www.danfoss.com/en/service-and-support/learning/climate-solutions-learning/' },
   { s: ['c6'], by: 'Grundfos Ecademy', name: ['Αντλίες και πιεστικά για εγκαταστάτες', 'Pumps and pressure boosting for installers'], info: ['Μικρά μαθήματα, στα αγγλικά', 'Short lessons, in English'], url: 'https://www.grundfos.com/uk/learn/grundfos-for-installers' },
