@@ -39,7 +39,7 @@ export function sample() {
 
 /* ---------- the page ---------- */
 const way = n => `<ol class="way" aria-label="${t('Βήματα', 'Steps')}">${[t('Αρχείο', 'File'), t('Έλεγχος', 'Check'), t('Τέλος', 'Done')].map((x, i) => `<li ${i === n ? 'aria-current="step"' : ''} class="${i < n ? 'past' : ''}"><b>${i < n ? '✓' : i + 1}</b>${x}</li>`).join('')}</ol>`;
-const top = (h, p, extra = '') => `<div class="up"><a class="link" href="/app/people">‹ ${t('Άτομα', 'People')}</a></div>${head(h, p, extra)}`;
+const top = (h, p, extra = '') => `<div class="updown"><a class="link" href="/app/people">‹ ${t('Άτομα', 'People')}</a></div>${head(h, p, extra)}`;
 
 function start(error) {
   return top(t('Εισαγωγή από Excel', 'Import from Excel'), t('Άτομα, πιστοποιητικά και αρχικά επίπεδα, όλα μαζί. Πριν αποθηκευτεί κάτι, βλέπετε τι θα αλλάξει.', 'People, certificates and starting levels, all at once. You see what will change before anything is saved.')) + way(0) +

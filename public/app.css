@@ -194,7 +194,7 @@ input[type=search]{appearance:none;width:100%;min-height:50px;padding:10px 14px;
 
 /* ---------- one person's page ---------- */
 .name{color:inherit;text-decoration:none}.name:hover{color:var(--act);text-decoration:underline;text-underline-offset:3px}a.who{color:inherit;text-decoration:none}a.who:hover b{color:var(--act);text-decoration:underline;text-underline-offset:3px}
-.up{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:-8px 0 10px}.up .link{padding-inline:0}.up .turn>*{display:grid;place-items:center;min-width:44px;min-height:38px;border-radius:8px;font-size:22px;line-height:1;color:var(--ink);text-decoration:none}.up .turn a:hover{background:var(--bg)}.up .turn span{opacity:.3}
+.updown{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:-8px 0 10px}.updown .link{padding-inline:0}.updown .turn>*{display:grid;place-items:center;min-width:44px;min-height:38px;border-radius:8px;font-size:22px;line-height:1;color:var(--ink);text-decoration:none}.updown .turn a:hover{background:var(--bg)}.updown .turn span{opacity:.3}
 .prof{margin-bottom:16px;grid-template-columns:auto minmax(0,1fr);gap:14px 18px;align-items:center}.prof .face{width:64px;height:64px;font-size:28px}.prof>.row:last-child{grid-column:1/-1}.prof .mut a{overflow-wrap:anywhere}
 .dotted{display:grid;gap:6px;padding-left:20px;list-style:disc}.mine .dotted{margin:8px 0}.box h3{font-size:15px;color:var(--mut)}.box .tiles+h3{margin-top:6px}
 .lrows{display:grid}.lrows li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 14px;padding:8px 0;border-top:1px solid var(--line)}.lrows li:first-child{border-top:0}.lrows li>span:first-child{flex:1 1 170px;font-weight:600}
@@ -215,4 +215,4 @@ input[type=search]{appearance:none;width:100%;min-height:50px;padding:10px 14px;
 .bar-note .btn.line{background:none;color:var(--wait)}@media(max-width:560px){.bar-note:has(#as){gap:8px 10px}.bar-note select#as{flex:1 1 150px;min-width:0}.bar-note:has(#as) .grow{display:none}.bar-note label[for=as]{flex:1 1 100%}}
 .top .seg button,.ghost.me .nm{white-space:nowrap}.top .seg{flex:none}@media(min-width:980px){body[data-side=me] .top .seek,body[data-side=co] .top .seek{flex:0 1 220px;min-width:110px}}.savebar{box-shadow:0 0 0 1px light-dark(#0000,#ffffff33),0 10px 30px #0b062855}
 @media(max-width:560px){.todo li>.row{grid-column:2}}
-@media print{.up,#tour{display:none!important}}
+@media print{.updown,#tour{display:none!important}}
