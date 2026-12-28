@@ -238,7 +238,7 @@ export function routes(db) {
   on('GET /api/company/export', async c => {            /* everything the company may see, in one file */
     const me = manager(c); limit(`export ${me.company}`, 10, 60);
     const data = await db.tx(who(c), async q => ({
-      company: await q.one(`SELECT name, type, sector, certs, created_at FROM companies`), exported_at: new Date().toISOString(),
+      company: await q.one(`SELECT name, type, sector, about, certs, created_at FROM companies`), exported_at: new Date().toISOString(),
       people: await q(`SELECT id, name, title, email, lead_id AS reports_to, manager AS full_access, joined_at, left_at FROM members WHERE ${UNDER} ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, levels, need, tech, archived_at FROM skills ORDER BY pos`),
       levels: await q(`SELECT member_id, skill_id, start, proof, level FROM levels`),
       confirmed_proofs: await q(`SELECT id, member_id, skill_id, kind, level, note, ref, link, sent_at, state, by_name, by_title, outside, answered_at, feedback, void_name, void_at, void_reason FROM proofs WHERE state IN ('ok', 'void') ORDER BY sent_at`),

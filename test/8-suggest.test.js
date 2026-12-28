@@ -2,6 +2,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Browser, makeCompany, PASS, plus, mails, flush, end, db, base, calls, answers } from './helpers.js';
+import { alike, holds, numbersIn } from '../src/fit.js';
 import { EXTRA, TOPICS } from '../public/js/extra.js';
 import { search, firstPicks, suggest, world, ideas, hows, WANTS, MORE, LIBRARY, named } from '../public/js/suggest.js';
 import { TYPES, KINDS, DEMOS, SHARED, COURSES, tasksFor, nearest } from '../public/js/content.js';
@@ -163,4 +164,21 @@ test('the manager asks the AI for skills in their own words, and gets only what 
   const sent = ai().slice(from).map(x => JSON.stringify(x.body)); assert.ok(sent.every(x => x.includes('φωτοβολταϊκά') && !/Ρένα/.test(x)), 'what they wrote goes, the names do not');
   assert.equal((await a.post('skills/many', { skills: [{ ...r.skills[0], need: 2 }, { ready: 'con-11', need: 2 }] })).added, 2); assert.deepEqual((await a.state()).skills.find(s => s.name[1] === 'Rooftop solar').name, ['Φωτοβολταϊκά σε στέγη', 'Rooftop solar']);
   both({ web: () => found(src('https://ok.example/c', 'C')), ask: () => ({ skills: [SKILL('Φωτοβολταϊκά σε στέγη', 'Rooftop solar')], certs: [] }) }); assert.deepEqual((await a.post('sector/look', { want: 'φωτοβολταϊκά' })).skills, [], 'nothing missing is an answer too');
+});
+
+test('the AI knows what they told it, does not repeat what they turned down, and its answer gets a second look', async () => {
+  const F = await makeCompany('fit', { eleni: 1 }), e = F.eleni, b = F.boss; const st = async x => (await x.state()).fit;
+  assert.deepEqual(await st(b), { me: { about: '', no: [] }, co: { about: '', no: [] } }); assert.equal((await b.post('suggest/fit', { side: 'co', about: 'Φτιάχνουμε ξύλινα σπίτια στην Κρήτη, είμαστε 14' })).status, 200); assert.equal((await e.post('suggest/fit', { side: 'co', about: 'x' })).status, 403);
+  await e.post('suggest/fit', { side: 'me', about: 'Θέλω να δουλεύω με ξύλο, όχι χαρτιά' }); await e.post('suggest/fit', { side: 'me', no: 'Ξυλόγλυπτα' }); assert.deepEqual(await st(e), { me: { about: 'Θέλω να δουλεύω με ξύλο, όχι χαρτιά', no: ['Ξυλόγλυπτα'] } });
+  for (const x of [await b.state(), (await b.get('company/export')).body]) assert.ok(!JSON.stringify(x).includes('με ξύλο')); assert.ok(JSON.stringify((await e.get('me/export')).body.about_my_work).includes('με ξύλο')); assert.ok(JSON.stringify((await b.get('company/export')).body.company).includes('ξύλινα'));
+  await e.post('me', { aiOk: true }); const draft = { skills: [{ code: '', name: 'Ξυλόγλυπτα', proof: 'Φωτογραφία', why: 'Θέλεις ξύλο.' }, { code: 'S1', name: '', proof: '', why: 'Σου λείπουν 97 αποδείξεις.' }, { code: 'S2', name: '', proof: '', why: 'Θέλεις να δουλεύεις με ξύλο.' }, { code: 'S3', name: '', proof: '', why: 'Κάτι γενικό.' }], steps: [{ text: 'Μέτρησε ένα δοκάρι με συνάδελφο.', days: 5, code: 'S2', course: '' }] };
+  let n = 0; answers['/claude/v1/messages'] = x => x.tools ? found(src('https://ok.example/w', 'W')) : reply(n++ ? { ...draft, skills: draft.skills.slice(0, 3) } : draft); const from = ai().length, r = await e.post('suggest', { side: 'me', text: 'ξύλο' }); assert.equal(r.status, 200, JSON.stringify(r));
+  const asks = ai().slice(from).map(x => x.body).filter(x => x.output_config?.format); assert.equal(asks.length, 2, 'a draft and a second look'); for (const a of asks) { assert.ok(a.messages[0].content.includes('ξύλινα σπίτια') && a.messages[0].content.includes('όχι χαρτιά') && a.messages[0].content.includes('Ξυλόγλυπτα')); } assert.ok(asks[1].messages[0].content.includes('Κάτι γενικό') && asks[1].system.includes('Take an item out'));
+  assert.deepEqual(r.skills.map(s => s.why), ['Θέλεις να δουλεύεις με ξύλο.'], 'turned down, a number from nowhere, and what the second look took out');
+  let m = 0; answers['/claude/v1/messages'] = x => x.tools ? found(src('https://ok.example/w', 'W')) : m++ ? [{ error: { message: 'overloaded' } }, 529] : reply(draft); const again = await e.post('suggest', { side: 'me', text: 'ξύλο' }); delete answers['/claude/v1/messages']; assert.equal(again.status, 200, 'without a second look, the first answer stands'); assert.ok(!again.skills.some(s => /97/.test(s.why)));
+  answers.claude = () => 'Εντάξει.'; await e.post('coach', { q: 'Τι να μάθω;' }); assert.ok(last().messages[0].content.includes('όχι χαρτιά') && last().messages[0].content.includes('ξύλινα σπίτια'));
+  await e.post('suggest/fit', { side: 'me', back: 'ξυλογλυπτα' }); assert.deepEqual((await st(e)).me.no, []); const user = (await e.state()).me.user; await e.post('me/delete', { password: PASS }); assert.equal(await count('tastes', 'user_id = $1', [user]), 0);
+});
+test('numbers and names are compared the way a person would', () => {
+  const k = numbersIn('S7 Σκυρόδεμα: 12 work alone, {9} came, 2027-04-05'); assert.ok(holds('Το κάνουν 12 άτομα από 5 Απριλίου', k) && holds('Λείπουν 2', k)); assert.ok(!holds('Λείπουν 7', k) && !holds('Ήρθαν 9', k)); assert.ok(alike('Διαχείριση υπεργολάβων', 'Συντονισμός υπεργολάβων') && !alike('Έλεγχος κόστους', 'Έλεγχος ποιότητας'));
 });

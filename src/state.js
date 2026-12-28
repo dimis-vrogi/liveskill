@@ -6,6 +6,11 @@ import { member, who } from './company.js';
 import { matches, NOPASS } from './auth.js';
 
 const pair = (a, b) => [a, b];
+/* what they told the AI about themselves or the company, and what it should not suggest again */
+async function fitOf(q, me) {
+  const r = Object.fromEntries((await q(`SELECT side, aim, no FROM tastes`)).map(x => [x.side, x]));
+  return { me: { about: r.me?.aim || '', no: r.me?.no || [] }, ...(me.manager ? { co: { about: await q.val(`SELECT about FROM companies`) || '', no: r.co?.no || [] } } : {}) };
+}
 export function routes(db) {
   on('GET /api/state', async c => {
     if (!c.me) throw signIn(); const me = c.me;
@@ -38,6 +43,7 @@ export function routes(db) {
         certs: await q(`SELECT c.id, c.member_id AS who, c.name, c.issued, c.expires, c.renew, c.kept, (SELECT array_agg(days ORDER BY days DESC) FROM cert_reminders r WHERE r.cert_id = c.id AND r.expires = c.expires) AS told FROM certs c WHERE c.removed_at IS NULL ORDER BY c.expires NULLS LAST, c.name`),
         badges: await q(`SELECT id, token, skill_id AS s, level AS n, person, confirmed_on AS day FROM badges WHERE revoked_at IS NULL ORDER BY created_at`),
         steps: await q(`SELECT s.id, s.side, s.skill_id AS s, s.text, s.wish, s.course, s.due, s.done_at AS done, m.name AS by FROM steps s JOIN members m ON m.id = s.member_id WHERE s.done_at IS NULL OR s.done_at > now() - interval '30 days' ORDER BY s.done_at NULLS FIRST, s.due NULLS LAST, s.created_at`),
+        fit: await fitOf(q, me),
         tips: Object.fromEntries((await q(`SELECT side, asked, months, data, created_at AS at FROM tips`)).filter(x => x.side === 'me' || me.manager).map(x => [x.side, { ai: true, asked: x.asked, months: x.months, ...x.data, at: x.at }])),
       };
     });
@@ -73,7 +79,7 @@ export function routes(db) {
       goals: await q(`SELECT g.member_id, s.name_el AS skill, g.level, g.due, g.how, g.created_at, g.reached_at, g.dropped_at FROM goals g JOIN skills s ON s.id = g.skill_id JOIN members m ON m.id = g.member_id WHERE m.user_id = $1`, [me.user]),
       certificates: await q(`SELECT c.member_id, c.name, c.issued, c.expires, c.kept, c.removed_at FROM certs c JOIN members m ON m.id = c.member_id WHERE m.user_id = $1`, [me.user]),
       badges: await q(`SELECT b.token, b.person, b.skill_el, b.level, b.confirmed_on, b.created_at, b.revoked_at FROM badges b JOIN members m ON m.id = b.member_id WHERE m.user_id = $1`, [me.user]),
-      coach: await q(`SELECT question, answer, created_at FROM coach WHERE user_id = $1 ORDER BY id`, [me.user]), ai_suggestions: await q(`SELECT side, asked, months, data, created_at FROM tips WHERE user_id = $1`, [me.user]),
+      coach: await q(`SELECT question, answer, created_at FROM coach WHERE user_id = $1 ORDER BY id`, [me.user]), ai_suggestions: await q(`SELECT side, asked, months, data, created_at FROM tips WHERE user_id = $1`, [me.user]), about_my_work: await q(`SELECT side, aim, no AS not_suggested FROM tastes WHERE user_id = $1`, [me.user]),
       plan: await q(`SELECT x.member_id, s.name_el AS skill, x.text, x.due, x.done_at, x.created_at FROM steps x JOIN members m ON m.id = x.member_id LEFT JOIN skills s ON s.id = x.skill_id WHERE m.user_id = $1 AND x.side = 'me' ORDER BY x.created_at`, [me.user]), sign_ins: await q(`SELECT agent, created_at, seen_at FROM sessions WHERE user_id = $1`, [me.user]),
       messages_sent: await q(`SELECT channel, subject, created_at, sent_at FROM outbox WHERE user_id = $1 ORDER BY created_at`, [me.user]),
     }));

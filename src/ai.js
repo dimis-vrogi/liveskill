@@ -9,8 +9,8 @@ async function claude(body, signal) {
   const r = await fetch(`${cfg.ai.claudeUrl}/v1/messages`, { method: 'POST', signal, headers: { 'x-api-key': cfg.ai.claude, 'anthropic-version': '2026-10-21', 'Content-Type': 'application/json' }, body: JSON.stringify({ model: cfg.ai.model || 'claude-haiku-5-5', max_tokens: ROOM, ...body }) });
   const x = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`claude ${r.status} ${x.error?.message || ''}`); return x;
 }
-export async function ask(system, content, { schema, effort = 'low', room = ROOM } = {}) {
-  const signal = AbortSignal.timeout(room > ROOM ? 120000 : schema ? 60000 : 40000); let text;
+export async function ask(system, content, { schema, effort = 'low', room = ROOM, most = 0 } = {}) {
+  const signal = AbortSignal.timeout(most || (room > ROOM ? 120000 : schema ? 60000 : 40000)); let text;
   if (cfg.ai.claude) {
     const x = await claude({ max_tokens: room, system, messages: [{ role: 'user', content }], output_config: { effort, ...(schema ? { format: { type: 'json_schema', schema } } : {}) } }, signal);
     if (x.stop_reason && x.stop_reason !== 'end_turn') throw new Error(`claude stopped early: ${x.stop_reason}`);

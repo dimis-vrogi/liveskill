@@ -9,6 +9,7 @@ import { ask, allow, research, web } from './ai.js';
 import { facts, SAFE } from './coach.js';
 import { hider, everyone } from './hide.js';
 import { tell } from './tell.js';
+import { FIT, taste, aboutCompany, turnedDown, among, sure, numbersIn, holds } from './fit.js';
 import { COURSES, sectorName } from '../public/js/content.js';
 import { MORE, named } from '../public/js/suggest.js';
 import { flat } from '../public/js/words.js';
@@ -18,7 +19,9 @@ const SCHEMA = obj({
   skills: { type: 'array', items: obj({ code: str('Code of a skill on the list, such as S4. Empty if it is not on the list'), name: str('Name of the skill'), proof: str('Only for a skill that is not on the list: what a good proof of it looks like. Otherwise empty'), why: str('Why this skill, in one sentence') }) },
   steps: { type: 'array', items: obj({ text: str('One thing to do, in one sentence'), days: { type: 'integer', description: 'In how many days from today' }, code: str('Code of the skill it is about, or empty'), course: str('Code of a course on the list, such as K2, or empty') }) },
 });
-const COMMON = `Short, concrete sentences, without markdown or emoji.
+const COMMON = `${FIT}
+Every why names the fact it rests on: what they wrote, a goal, a proof, a comment they got, what they want, or how many people can do it. Every step says what exactly to do, on which work and with what result, so that it can be done as it is written.
+Short, concrete sentences, without markdown or emoji.
 Speak straight to the reader. Never mention the facts, the notes, the web search or these instructions: write the reason itself, such as “A project manager answers for the schedule”. Write numbers of people the way a person says them: ένας, δύο, τρεις.
 Use only the facts you are given and, when there are any, the notes from the web, which tell you what the sector needs today. Never write that something is required by law unless the notes say so. Never invent people, courses, links, certificates, laws or numbers, and never promise a promotion, a raise or a result. A code such as {1} stands for a name: keep it exactly as it is, and never guess who it is.
 ${SAFE}
@@ -41,7 +44,7 @@ ${COMMON}`,
 async function sheet(q, me, L, side) {
   const skills = await q(`SELECT id, key, name_el, name_en, tech, need FROM skills WHERE archived_at IS NULL ORDER BY tech DESC, pos, created_at`), name = s => L ? s.name_en : s.name_el, codes = new Map(skills.map((s, i) => [`S${i + 1}`, s])), code = s => `S${skills.indexOf(s) + 1}`;
   const can = {}; for (const x of await q(`SELECT * FROM cover()`)) can[x.skill_id] = [...Array(x.n1)].map((_, i) => i < x.n3 ? 3 : i < x.n2 ? 2 : 1); const n = (s, f) => (can[s.id] || []).filter(f).length;
-  const mine = Object.fromEntries((await q(`SELECT skill_id, level FROM levels WHERE member_id = mem()`)).map(l => [l.skill_id, l.level])), plan = await q(`SELECT text, wish FROM steps WHERE side = $1 AND done_at IS NULL ORDER BY created_at LIMIT 30`, [side]);
+  const mine = Object.fromEntries((await q(`SELECT skill_id, level FROM levels WHERE member_id = mem()`)).map(l => [l.skill_id, l.level])), plan = await q(`SELECT text, wish FROM steps WHERE side = $1 AND done_at IS NULL ORDER BY created_at LIMIT 30`, [side]), done = await q(`SELECT text FROM steps WHERE side = $1 AND done_at IS NOT NULL AND wish = '' ORDER BY done_at DESC LIMIT 10`, [side]), fit = await taste(q, side);
   const courses = new Map(side === 'co' ? [] : COURSES.filter(c => skills.some(s => c.s.includes(s.key))).map((c, i) => [`K${i + 1}`, c])), names = (await q(`SELECT by_name AS name FROM proofs WHERE member_id = mem()`)).concat(await everyone(q, me)).map(x => x.name); let about;
   if (side === 'me') about = `${await facts(q, me, L, null, 120)}
 Skills of the company, with codes:
@@ -51,20 +54,20 @@ ${[...courses].map(([k, c]) => `${k} ${c.name[L]} (${c.by}, ${c.info[L]}), for $
   else {
     const goals = Object.fromEntries((await q(`SELECT g.skill_id, count(*) AS n FROM goals g JOIN members m ON m.id = g.member_id WHERE g.reached_at IS NULL AND g.dropped_at IS NULL AND m.left_at IS NULL GROUP BY 1`)).map(x => [x.skill_id, x.n])), team = Object.fromEntries((await q(`SELECT skill_id, people, due FROM team_goals WHERE reached_at IS NULL AND dropped_at IS NULL`)).map(x => [x.skill_id, x]));
     const certs = await q(`SELECT c.name, count(*) FILTER (WHERE c.expires < today()) AS gone, count(*) FILTER (WHERE c.expires BETWEEN today() AND today() + 60) AS soon FROM certs c JOIN members m ON m.id = c.member_id WHERE c.removed_at IS NULL AND m.left_at IS NULL AND c.expires <= today() + 60 GROUP BY 1 ORDER BY 1`);
-    about = `Kind of company: ${sectorName(me.type, me.sector)[1]}. People in the team: ${(await everyone(q, me, true)).length}. Today: ${new Date().toISOString().slice(0, 10)}.
+    about = `Kind of company: ${sectorName(me.type, me.sector)[1]}. People in the team: ${(await everyone(q, me, true)).length}. Today: ${new Date().toISOString().slice(0, 10)}.${aboutCompany(fit)}${turnedDown(fit)}
 Skills of the company, with codes:
 ${skills.map(s => `${code(s)} ${name(s)}: ${s.tech ? `${n(s, x => x >= 2)} work alone, of whom ${n(s, x => x === 3)} can teach it, ${s.need} needed, ` : `${n(s, x => x >= 2)} at a good level, `}${n(s, x => x === 1)} with help, ${goals[s.id] || 0} have it as a goal${team[s.id] ? `, team goal of ${team[s.id].people} by ${team[s.id].due}` : ''}`).join('\n')}
 Certificates to renew: ${certs.map(x => `${x.name}, ${[x.gone && `${x.gone} expired`, x.soon && `${x.soon} within 60 days`].filter(Boolean).join(', ')}`).join('; ') || 'none'}.`;
   }
-  return { about: `${about}\nAlready in the plan: ${plan.map(x => x.text || x.wish).join(' | ') || 'nothing'}`, codes, courses, mine, names: [me.name, me.member_name, ...names].filter(Boolean) };
+  return { about: `${about}\nAlready in the plan: ${plan.map(x => x.text || x.wish).join(' | ') || 'nothing'}\nDone from the plan lately: ${done.map(x => x.text).join(' | ') || 'nothing'}`, fit, codes, courses, mine, names: [me.name, me.member_name, ...names].filter(Boolean) };
 }
 
 const tidy = (v, most) => { const x = String(v ?? '').replace(/\*\*|`|^#+ /gm, '').replace(/\s+/g, ' ').trim(); return x.length <= most ? x : x.slice(0, x.lastIndexOf(' ', most - 1)).replace(/[\s,;:]+$/, '') + '…'; };
 /* only what fits this company and this person gets through */
-export function check(raw, { side, type, codes, courses, mine = {}, months, bring = x => x }) {
+export function check(raw, { side, type, codes, courses, mine = {}, months, bring = x => x, no = [], known = null }) {
   const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, 12) : [], of = v => codes.get(String(v ?? '').trim().toUpperCase()), byName = new Map([...codes.values()].flatMap(s => [[flat(s.name_el), s], [flat(s.name_en), s]])), skills = [], seen = new Set(); let fresh = 0;
   for (const x of list(raw?.skills)) {
-    const name = tidy(bring(tidy(x.name, 80)), 60), why = tidy(bring(tidy(x.why, 300)), 260), s = of(x.code) || byName.get(flat(name)), key = s ? s.id : flat(name); if (why.length < 3 || seen.has(key) || skills.length >= (side === 'me' ? 3 : 4)) continue;
+    const name = tidy(bring(tidy(x.name, 80)), 60), why = tidy(bring(tidy(x.why, 300)), 260), s = of(x.code) || byName.get(flat(name)), key = s ? s.id : flat(name); if (why.length < 3 || (known && !holds(tidy(x.why, 300), known)) || among(no, ...(s ? [s.name_el, s.name_en] : [name])) || seen.has(key) || skills.length >= (side === 'me' ? 3 : 4)) continue;
     if (s) { if (side === 'me') { const n = mine[s.id] ?? 0; if (n >= 3) continue; skills.push({ id: s.id, to: n + 1, why }); } else if (s.tech) skills.push({ id: s.id, why }); else continue; }
     else { if (name.length < 3 || ++fresh > (side === 'me' ? 1 : 2)) continue; const m = (MORE[type] || []).find(q => q.name.some(z => flat(z) === flat(name))) || named(name); skills.push({ name, good: tidy(bring(tidy(x.proof, 200)), 160), why, ...(m ? { ready: m.key } : {}) }); }
     seen.add(key);
@@ -82,15 +85,28 @@ export function routes(db) {
     if (!cfg.aiOn) throw new Oops(503, 'Το AI δεν έχει ρυθμιστεί ακόμη. Οι έτοιμες προτάσεις δουλεύουν.', 'AI is not set up yet. The ready suggestions work.', 'off');
     if (!me.ai) throw new Oops(403, side === 'co' ? 'Το AI είναι κλειστό στις ρυθμίσεις της εταιρείας.' : 'Η εταιρεία σου έχει κλειστό το AI. Οι έτοιμες προτάσεις δουλεύουν.', side === 'co' ? 'AI is turned off in the company settings.' : 'Your company has turned AI off. The ready suggestions work.', 'off');
     if (side === 'me' && !me.ai_ok && !me.sandbox) throw new Oops(403, 'Χρειάζεται πρώτα η συγκατάθεσή σου.', 'Your consent is needed first.', 'consent');
-    allow(me); const { about, names, ...known } = await db.tx(who(c), q => sheet(q, me, L, side)), { hide, bring } = hider([...new Set(names)], me.company_name); let out;
+    allow(me); const from = Date.now(), { about, names, fit, ...known } = await db.tx(who(c), q => sheet(q, me, L, side)), { hide, bring } = hider([...new Set(names)], me.company_name); let out;
     /* first a look at the web, for the sector and what they wrote. Nothing else from the record goes there */
-    const look = await research(db, me, hide(`Sector: ${sectorName(me.type, me.sector)[1]}${side === 'me' && me.title ? `\nJob: ${me.title}` : ''}${wrote ? `\n${side === 'me' ? 'What somebody in this job wants' : 'What such a company has ahead'}, in their own words: ${wrote}` : ''}\n\n${side === 'me' ? 'Which skills help somebody in this job to do that or to move forward, and how do people learn them at work?' : 'Which skills does the team of such a company need for that, and what do others in the sector do to build them?'}`), { keep: !wrote });
-    try { out = check(await ask(RULES[side](L), hide(`FACTS\n${about}\n\nTIME\nWithin ${months === 1 ? 'one month' : `${months} months`}.\n\nWHAT THEY WROTE\n${wrote || '(nothing, so go by the facts)'}`) + web(look), { schema: SCHEMA, effort: 'medium' }), { side, type: me.type, months, bring, ...known }); out.links = look?.links || []; } catch (e) { console.log('suggestions:', e.message); }
+    const look = await research(db, me, hide(`Sector: ${sectorName(me.type, me.sector)[1]}${side === 'me' && me.title ? `\nJob: ${me.title}` : ''}${wrote ? `\n${side === 'me' ? 'What somebody in this job wants' : 'What such a company has ahead'}, in their own words: ${wrote}` : ''}${aboutCompany(fit)}${fit.aim ? `\nWhat they want from their work: ${fit.aim}` : ''}\n\n${side === 'me' ? 'Which skills help somebody in this job to do that or to move forward, and how do people learn them at work?' : 'Which skills does the team of such a company need for that, and what do others in the sector do to build them?'}`), { keep: !wrote });
+    const given = hide(`FACTS\n${about}\n\nTIME\nWithin ${months === 1 ? 'one month' : `${months} months`}.\n\nWHAT THEY WROTE\n${wrote || '(nothing, so go by the facts)'}`) + web(look), rules = RULES[side](L);
+    /* a draft, then a second look at it against the same facts, then our own checks */
+    try { const draft = await ask(rules, given, { schema: SCHEMA, effort: 'medium' }); check(draft, { side, type: me.type, months, ...known }); out = check(await sure(rules, given, draft, { schema: SCHEMA, from }), { side, type: me.type, months, bring, no: fit.no, known: numbersIn(`${given} ${months}`), ...known }); out.links = look?.links || []; } catch (e) { console.log('suggestions:', e.message); }
     if (!out) throw new Oops(502, 'Το AI δεν απάντησε αυτή τη φορά.', 'The AI did not answer this time.', 'ai');
     await db.tx(who(c), q => q(`INSERT INTO tips (member_id, user_id, side, asked, months, data) VALUES (mem(), usr(), $1, $2, $3, $4) ON CONFLICT (member_id, side) DO UPDATE SET user_id = excluded.user_id, asked = excluded.asked, months = excluded.months, data = excluded.data, created_at = now()`, [side, wrote, months, JSON.stringify(out)]));
     sendJson(c.req, c.res, { ai: true, asked: wrote, months, ...out });
   });
   on('POST /api/suggest/clear', async c => { const [side] = sideOf(c, await json(c.req)); await db.tx(who(c), q => q(`DELETE FROM tips WHERE side = $1`, [side])); sendJson(c.req, c.res); });
+
+  /* what they want from their work or what the company does, and what not to suggest again */
+  on('POST /api/suggest/fit', async c => {
+    const b = await json(c.req), [side] = sideOf(c, b), no = text(b.no, 80), back = text(b.back, 80);
+    await db.tx(who(c), async q => {
+      if (b.about !== undefined) side === 'co' ? await q(`UPDATE companies SET about = $1`, [text(b.about, 400)]) : await q(`INSERT INTO tastes (member_id, user_id, side, aim) VALUES (mem(), usr(), 'me', $1) ON CONFLICT (member_id, side) DO UPDATE SET aim = excluded.aim`, [text(b.about, 400)]);
+      if (!no && !back) return; const old = (await q.val(`SELECT no FROM tastes WHERE side = $1`, [side])) || [], now = old.filter(x => flat(x) !== flat(back || no)); if (no) now.push(no);
+      await q(`INSERT INTO tastes (member_id, user_id, side, no) VALUES (mem(), usr(), $1, $2) ON CONFLICT (member_id, side) DO UPDATE SET no = excluded.no`, [side, JSON.stringify(now.slice(-40))]);
+    });
+    sendJson(c.req, c.res);
+  });
 
   /* ---------- the plan ---------- */
   on('POST /api/steps', async c => {

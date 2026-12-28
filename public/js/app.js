@@ -117,7 +117,7 @@ async function loadSummary() { const s = S.sum; try { s.data = await api(`summar
 async function reload() {
   const d = await api('state'), other = S.D && (S.D.me.member !== d.me.member || S.D.me.user !== d.me.user);
   if (other) Object.assign(S, { thread: [], past: undefined, about: null, sum: null, hist: null, fill: null, more: false, imp: null, sug: {}, shown: {}, wished: null, look: {} }); if (S.sum) S.sum = { ...S.sum, data: null };
-  S.D = { skills: [], people: [], lev: {}, start: {}, can: {}, proofs: [], goals: [], teamGoals: [], certs: [], badges: [], asks: [], count: {}, cover: {}, steps: [], tips: {}, ...d }; S.lang = d.me.lang; S.checked = !!(d.co && remember('checked ' + d.co.since)); remember('lang', S.lang); S.at = Date.now();
+  S.D = { skills: [], people: [], lev: {}, start: {}, can: {}, proofs: [], goals: [], teamGoals: [], certs: [], badges: [], asks: [], count: {}, cover: {}, steps: [], tips: {}, fit: { me: { about: '', no: [] } }, ...d }; S.lang = d.me.lang; S.checked = !!(d.co && remember('checked ' + d.co.since)); remember('lang', S.lang); S.at = Date.now();
 }
 function fail(e) { if (e.code === 'signin') { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; return; } toast(e.message); }
 /* Sends something, refreshes the page and says what happened. Errors of a form stay inside the form. */
@@ -176,6 +176,7 @@ const DO = {
 
   /* suggestions and the plan, on both sides */
   want: d => { typed(S.side, wantOf(S.side, +d.i)); suggestNow(S.side); }, within: d => { within(S.side, +d.v); draw(true); }, how: (d, b) => { $('#gh').value = nextHow($('#gs')?.value || b.dataset.s, +(radio('gl') || b.dataset.n)); $('#gh').focus(); },
+  notfit: d => { const x = S.shown[S.side].skills[+d.i], name = x.id ? skill(x.id).name[0] : [x.name].flat()[0]; act('suggest/fit', { side: S.side, no: name }, null, { then: () => toast(t('Δεν θα προταθεί ξανά.', 'It won’t be suggested again.'), () => DO.fitback({ v: name })) }); }, fitback: d => act('suggest/fit', { side: S.side, back: d.v }, t('Μπορεί να προταθεί ξανά.', 'It can be suggested again.')),
   cleartips: () => { const ai = !!S.shown[S.side]?.ai, side = S.side; forgetTips(side); if (ai) api('suggest/clear', { side }).catch(fail); draw(true); },
   addstep: d => addSteps(planned(S.side, +d.i)), addsteps: () => addSteps(planned(S.side)),
   dropstep: d => { const x = D().steps.find(s => s.id === d.id); act(`steps/${d.id}/remove`, {}, null, { then: () => x.wish ? toast(t('Η πρόταση αφαιρέθηκε.', 'The suggestion was removed.')) : toast(t('Το βήμα διαγράφηκε.', 'The step was deleted.'), () => act('steps', { side: x.side, steps: [{ text: x.text, due: x.due, skill: x.s, course: x.course }] }, t('Το βήμα επέστρεψε.', 'The step is back.'))) }); },
@@ -333,6 +334,7 @@ const FORM = {
     act('proofs', data, ask ? dot(t(`Στάλθηκε. Τη βλέπει μόνο: ${person(ask).name}`, `Sent. Seen only by ${person(ask).name}`)) : t('Στάλθηκε. Τη βλέπουν μόνο όσοι μπορούν να την επιβεβαιώσουν.', 'Sent. Only those who can confirm it see it.'));
   },
   fgoal: f => f.dataset.id ? act(`goals/${f.dataset.id}`, { due: val('gd'), how: val('gh') }, t('Ο στόχος άλλαξε.', 'The goal changed.')) : act('goals', { skill: $('#gs').value, level: +radio('gl'), due: val('gd'), how: val('gh') }, above().length ? t('Ο στόχος μπήκε. Τον βλέπουν και όσοι είναι πάνω από εσένα.', 'Goal set. The people above you see it too.') : t('Ο στόχος μπήκε.', 'Goal set.')),
+  ffit: f => { const about = val('fa'); $('#fit').open = false; act('suggest/fit', { side: f.dataset.side, about }, t('Αποθηκεύτηκε. Οι επόμενες προτάσεις θα το λάβουν υπόψη.', 'Saved. The next suggestions will take it into account.')); },
   fideas: f => { typed(f.dataset.side, val('wt')); suggestNow(f.dataset.side); },
   fstep: f => { const text = val('sx'); if (text.length < 3) { $('#serr').textContent = f.dataset.side === 'co' ? t('Γράψτε τι θα γίνει.', 'Write what will be done.') : t('Γράψε τι θα κάνεις.', 'Write what you will do.'); $('#sx').focus(); return; } act('steps', { side: f.dataset.side, steps: [{ text, due: val('sd') || null }] }, t('Μπήκε στο πλάνο.', 'Added to the plan.'), { button: '#sgo' }); },
   freask: f => act(`proofs/${f.dataset.id}/ask`, { member: $('#rm').value || null }, t('Το αίτημα στάλθηκε.', 'The request was sent.')),

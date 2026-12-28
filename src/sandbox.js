@@ -11,6 +11,7 @@ export async function createSandbox(q, type, lang, as) {
   if (await q.val(`SELECT count(*) FROM companies WHERE sandbox`) >= 1500) throw new Oops(503, 'Η δοκιμή είναι γεμάτη αυτή τη στιγμή. Δοκιμάστε ξανά αργότερα ή δημιουργήστε την εταιρεία σας.', 'The trial is full right now. Try again later, or create your company.', 'full');
   const user = await q.val(`INSERT INTO users (login, name, password, lang, verified_at) VALUES ($1, $2, 'none', $3, now()) RETURNING id`, [`try-${random(12)}`, ['Επισκέπτης', 'Visitor'][L], lang]);
   const { company } = await createCompany(q, { name: t(T.company || ['Παράδειγμα Α.Ε.', 'Example Ltd']), type, sandbox: true });
+  if (type === 'pm') await q(`UPDATE companies SET about = $2 WHERE id = $1`, [company, ['Διαχειριζόμαστε την κατασκευή γραφείων και καταστημάτων στην Αττική. Τις εργασίες τις κάνουν υπεργολάβοι.', 'We manage the construction of offices and shops in Attica. Subcontractors do the work.'][L]]);
   const skills = Object.fromEntries((await q(`SELECT id, key, tech, pos FROM skills WHERE company_id = $1 ORDER BY tech DESC, pos`, [company])).map(s => [s.key, s.id]));
   const order = [...TYPES[type].skills.map(s => s.id), 's1', 's2', 's3', 's4', 's5', 's6'], ids = {};
   for (const p of PEOPLE) {
