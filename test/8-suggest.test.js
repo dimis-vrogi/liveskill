@@ -156,3 +156,11 @@ test('the library is large, but shows five at first and never more than it shoul
   assert.deepEqual(search(LIBRARY, 'ξξξξ', 'pm'), []); assert.deepEqual(search(LIBRARY, '  ', 'pm'), []);
   const c = await makeCompany('lib', {}); assert.equal((await c.boss.state()).skills.length, 16, 'a new company still starts with its short list'); const r = await c.boss.post('skills/many', { skills: [{ ready: 'con-11' }, { ready: 'other-5', need: 1 }] }); assert.equal(r.added, 2); const s = (await c.boss.state()).skills.find(x => x.key === 'con-11'); assert.equal(s.name[1], 'Tiling and flooring');
 });
+test('the manager asks the AI for skills in their own words, and gets only what the list is missing', async () => {
+  const a = await founder('con'), from = ai().length;
+  both({ web: () => found(src('https://ok.example/c', 'C')), ask: () => ({ skills: [SKILL('Φωτοβολταϊκά σε στέγη', 'Rooftop solar'), SKILL('Συντήρηση μετατροπέα', 'Inverter upkeep'), ...['Α', 'Β', 'Γ', 'Δ'].map(x => SKILL(`Κάτι άλλο ${x}`, `Something else ${x}`))], certs: [P('Άδεια', 'Licence')] }) });
+  const r = await a.post('sector/look', { want: 'Παίρνουμε έργα με φωτοβολταϊκά, είπε η Ρένα' }); assert.equal(r.status, 200, JSON.stringify(r)); assert.equal(r.skills.length, 5); assert.deepEqual(r.certs, []); assert.equal(r.links.length, 1);
+  const sent = ai().slice(from).map(x => JSON.stringify(x.body)); assert.ok(sent.every(x => x.includes('φωτοβολταϊκά') && !/Ρένα/.test(x)), 'what they wrote goes, the names do not');
+  assert.equal((await a.post('skills/many', { skills: [{ ...r.skills[0], need: 2 }, { ready: 'con-11', need: 2 }] })).added, 2); assert.deepEqual((await a.state()).skills.find(s => s.name[1] === 'Rooftop solar').name, ['Φωτοβολταϊκά σε στέγη', 'Rooftop solar']);
+  both({ web: () => found(src('https://ok.example/c', 'C')), ask: () => ({ skills: [SKILL('Φωτοβολταϊκά σε στέγη', 'Rooftop solar')], certs: [] }) }); assert.deepEqual((await a.post('sector/look', { want: 'φωτοβολταϊκά' })).skills, [], 'nothing missing is an answer too');
+});

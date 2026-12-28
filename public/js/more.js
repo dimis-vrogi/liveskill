@@ -54,13 +54,13 @@ export const isOurs = name => named(name);
 export const MORE_DIALOGS = {
   /* The library holds hundreds of skills, so it opens with five. The rest is behind the search or a closed topic */
   library(a, { top, err, submit }) {
-    S.lib = { on: new Set(), page: 0 };
-    return `<form id="flib">${top(t('Έτοιμες δεξιότητες', 'Ready skills'))}<div><label for="lq">${t('Τι ψάχνετε;', 'What are you looking for?')}</label><input type="text" inputmode="search" id="lq" autocomplete="off" placeholder="${t('π.χ. ασφάλεια, Excel, παραλαβή', 'e.g. safety, Excel, delivery')}"></div>
-      <div id="libv" class="lib">${libView('')}</div><p class="small mut" id="lnote" role="status"></p>${err}<div class="row">${submit(t('Προσθήκη', 'Add'))}${btn(t('Γράψτε δική σας', 'Write your own'), 'ownskill', '', 'line')}</div></form>`;
+    S.lib = { on: new Set(), own: [], page: 0, ai: null };
+    return `<form id="flib">${top(t('Προσθήκη δεξιοτήτων', 'Add skills'))}<div><label for="lq">${t('Τι ψάχνετε;', 'What are you looking for?')}</label><input type="text" inputmode="search" id="lq" autocomplete="off" placeholder="${t('π.χ. ασφάλεια, Excel, παραλαβή', 'e.g. safety, Excel, delivery')}"></div>
+      <div id="libv" class="lib">${libView('')}</div><p class="small mut" id="lnote" role="status"></p>${err}<div class="row">${submit(t('Προσθήκη', 'Add'))}${btn(t('Γράψτε δική σας', 'Write your own'), 'ownskill', '', 'line')}${live() ? btn(t('Ρωτήστε το AI', 'Ask the AI'), 'libask', '', 'line', 'spark') : ''}</div></form>`;
   },
   /* a new skill in their own words */
   ownskill(a, { top, err, submit }) {
-    S.got = null; return `<form id="fown">${top(t('Νέα δεξιότητα', 'New skill'))}${skillFields({ name: a.name || '', good: a.good || '', need: 2, tech: true })}${err}${submit(t('Προσθήκη στη λίστα', 'Add to the list'))}</form>`;
+    S.got = null; S.carry = a.picks || []; return `<form id="fown">${top(t('Νέα δεξιότητα', 'New skill'))}${S.carry.length ? `<p class="mine note2">${S.carry.length === 1 ? t('Μαζί θα προστεθεί και αυτή που διαλέξατε.', 'The one you picked will be added too.') : t(`Μαζί θα προστεθούν και οι ${S.carry.length} που διαλέξατε.`, `The ${S.carry.length} you picked will be added too.`)}</p>` : ''}${skillFields({ name: a.name || '', good: a.good || '', need: 2, tech: true })}${err}${submit(t('Προσθήκη στη λίστα', 'Add to the list'))}</form>`;
   },
   /* an employee asks for one that is not on the list */
   askskill(a, { top, err, submit }) {
@@ -101,15 +101,29 @@ function sectorFolds(list, k, brief) {
 }
 function libView(q) {
   const list = missing(), k = D().co.type;
-  if (q.trim()) { const hits = search(list, q, k), some = hits.slice(0, 8); return some.length ? `${rows(some, false, true)}${hits.length > 8 ? `<p class="small mut">${t(`Και άλλες ${hits.length - 8}. Γράψτε κάτι πιο συγκεκριμένο για να τις δείτε.`, `And ${hits.length - 8} more. Write something more specific to see them.`)}</p>` : ''}` : `<p class="mut">${t('Δεν υπάρχει έτοιμη. Γράψτε τη δική σας.', 'There is no ready one. Write your own.')}</p>`; }
+  if (q.trim()) { const hits = search(list, q, k), some = hits.slice(0, 8); return some.length ? `${rows(some, false, true)}${hits.length > 8 ? `<p class="small mut">${t(`Και άλλες ${hits.length - 8}. Γράψτε κάτι πιο συγκεκριμένο για να τις δείτε.`, `And ${hits.length - 8} more. Write something more specific to see them.`)}</p>` : ''}` : `<p class="mut">${live() ? t('Δεν υπάρχει έτοιμη. Γράψτε τη δική σας ή ρωτήστε το AI.', 'There is no ready one. Write your own, or ask the AI.') : t('Δεν υπάρχει έτοιμη. Γράψτε τη δική σας.', 'There is no ready one. Write your own.')}</p>`; }
   const off = new Set(D().skills.filter(s => s.off).map(s => s.key)), first = firstPicks(list.filter(s => !off.has(s.key)), k), pages = Math.ceil(first.length / 5), at = S.lib.page % Math.max(1, pages), some = first.slice(at * 5, at * 5 + 5), rest = KINDS.filter(x => x !== k && x !== 'other');
   return `${some.length ? `<div class="row ends2"><h3>${t('Προτάσεις για εσάς', 'Suggested for you')}</h3>${pages > 1 ? btn(t('Άλλες πέντε', 'Another five'), 'libmore', '', 'line small') : ''}</div>${rows(some)}` : ''}
     <h3>${t('Ανά θέμα', 'By topic')}</h3>${sectorFolds(list, k)}${k === 'other' ? '' : fold(t('Για κάθε κλάδο', 'For any sector'), list.filter(s => s.type === 'other').length, rows(list.filter(s => s.type === 'other'), true))}
     ${fold(t('Άλλοι κλάδοι', 'Other sectors'), rest.length, `<div class="inner">${rest.map(x => fold(H(TYPES[x].name), list.filter(s => s.type === x).length, sectorFolds(list, x, true))).join('')}</div>`)}`;
 }
-export const sift = q => { $('#libv').innerHTML = libView(q); $('#libv').scrollTop = 0; };
+/* what the AI proposed for the words in the field, or for the sector when it is empty. Ticked ones stay picked while they look elsewhere */
+function aiView() {
+  const x = S.lib.ai, back = `<button type="button" class="link" data-do="libback">${t('Πίσω στις έτοιμες', 'Back to the ready ones')}</button>`;
+  if (x.busy) return `<p class="spin" role="status">${t('Το AI ψάχνει στο web και γράφει προτάσεις. Μπορεί να πάρει ένα λεπτό.', 'The AI is searching the web and writing suggestions. This can take a minute.')}</p>`;
+  if (x.err) return `<p class="err" role="alert">${esc(x.err)}</p><p>${back}</p>`;
+  return `<div class="row ends2"><h3>${x.want ? t(`Από το AI: ${esc(x.want)}`, `From the AI: ${esc(x.want)}`) : t('Από το AI, για τον κλάδο σας', 'From the AI, for your sector')}</h3>${back}</div>${x.list.length ? `<ul class="offer">${x.list.map(i => { const s = S.lib.own[i]; return `<li><label><input type="checkbox" name="lib" value="ai ${i}" ${S.lib.on.has(`ai ${i}`) ? 'checked' : ''}><span><b>${H(s.name)}</b>${H(s.good)}${L(s.safe) ? `<em>${H(s.safe)}</em>` : ''}</span></label></li>`; }).join('')}</ul>${x.links.length ? linkList(x.links) : noWeb()}<p class="small mut">${t('Τα έγραψε AI και μπορεί να κάνει λάθος. Ελέγξτε ό,τι αφορά ασφάλεια, άδειες και νόμους.', 'AI wrote these and can be wrong. Check anything about safety, licences and the law.')}</p>` : `<p class="mut">${t('Το AI δεν βρήκε κάτι που να λείπει από τη λίστα σας. Δοκιμάστε άλλα λόγια ή γράψτε τη δική σας.', 'The AI found nothing that your list is missing. Try other words, or write your own.')}</p>`}`;
+}
+export async function libAsk(b) {
+  const lib = S.lib, want = $('#lq').value.trim().slice(0, 200), show = () => { if (S.lib === lib && $('#libv')) { $('#libv').innerHTML = aiView(); $('#libv').scrollTop = 0; } };
+  lib.ai = { busy: true, want }; b.disabled = true; show();
+  try { const r = await api('sector/look', { want }); lib.ai = { want, links: r.links, list: r.skills.map(s => { const m = named(L(s.name)); return lib.own.push(m ? { ...s, ready: m.key } : s) - 1; }) }; } catch (e) { lib.ai = { want, err: e.message }; }
+  b.disabled = false; show();
+}
+export const libBack = () => { S.lib.ai = null; sift($('#lq').value); };
+export const sift = q => { if (S.lib.ai?.busy) return; S.lib.ai = null; $('#libv').innerHTML = libView(q); $('#libv').scrollTop = 0; };
 export const libMore = () => { S.lib.page++; sift(''); };
-export const libPicked = () => [...S.lib.on];
+export const libPicked = () => [...S.lib?.on || []].map(k => k.startsWith('ai ') ? { ...S.lib.own[+k.slice(3)], need: 2 } : { ready: k, need: 2 });
 export function libPick(box) {
   S.lib.on[box.checked ? 'add' : 'delete'](box.value); for (const x of $$('#libv [name=lib]')) if (x.value === box.value) x.checked = box.checked;
   const n = S.lib.on.size, all = skills().filter(s => s.tech).length + n; $('#flib #go').textContent = n ? t(`Προσθήκη (${n})`, `Add (${n})`) : t('Προσθήκη', 'Add');

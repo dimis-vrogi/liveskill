@@ -1,7 +1,7 @@
 /* Starts the app: which page to show, what every button does, and keeping the page up to date. */
 import { S, D, $, $$, t, L, H, esc, icon, many, me, mine, skill, person, team, forMe, at, gap, api, toast, save, remember, dot, flat, staff, under, boss, leads, above } from './core.js';
 import { kindOf } from './content.js';
-import { sectorSeen, sectorOf, lookSector, chosen, lookSkill, skillValues, sift, libMore, libPick, libPicked, fillNames, isOurs, keepLook, tickLook } from './more.js';
+import { sectorSeen, sectorOf, lookSector, chosen, lookSkill, skillValues, sift, libMore, libAsk, libBack, libPick, libPicked, fillNames, isOurs, keepLook, tickLook } from './more.js';
 import { ME } from './me.js';
 import { CO, paper, file, csv, summary, periods, history, fillBar } from './co.js';
 import { DASH, bell } from './dash.js';
@@ -204,7 +204,7 @@ const DO = {
   dropteam: d => act(`team-goals/${d.id}/remove`, {}, t('Ο ομαδικός στόχος διαγράφηκε.', 'The team goal was deleted.')),
   vouch: async (d, b) => { b.disabled = true; try { openDialog('outside', { id: d.id, url: (await api(`proofs/${d.id}/vouch`, {})).url }); } catch (e) { b.disabled = false; $('#de').textContent = e.message; } },
   menu: () => { const n = $('#nav'), on = n.classList.toggle('all'); $('#allnav').setAttribute('aria-expanded', on); },
-  libmore: libMore, looksector: () => lookSector(redraw), nolook: () => { keepLook({}); draw(true); }, lookskill: (d, b) => lookSkill(b, b.form?.dataset.id), ownskill: () => { const name = $('#lq')?.value.trim() || ''; openDialog('ownskill', { name }); },
+  libmore: libMore, libask: (d, b) => libAsk(b), libback: libBack, looksector: () => lookSector(redraw), nolook: () => { keepLook({}); draw(true); }, lookskill: (d, b) => lookSkill(b, b.form?.dataset.id), ownskill: () => { const name = $('#lq')?.value.trim() || ''; openDialog('ownskill', { name, picks: $('#lq') ? libPicked() : [] }); },
   dropskill: d => act(`skills/${d.id}/remove`, {}, null, { then: () => toast(t('Η δεξιότητα αφαιρέθηκε.', 'Skill removed.'), () => DO.backskill(d)) }), backskill: d => act(`skills/${d.id}/restore`, {}, t('Η δεξιότητα επέστρεψε.', 'The skill is back.')),
   erase: d => act(`people/${d.id}/delete`, {}, t('Διαγράφηκε από τη λίστα.', 'Removed from the list.')), back: d => act(`people/${d.id}/back`, {}, t('Επέστρεψε στην ομάδα.', 'Back in the team.')),
   invite: d => act(`people/${d.id}/invite`, {}, null, { then: r => openDialog('invite', { id: d.id, url: r.url }) }),
@@ -355,8 +355,8 @@ const FORM = {
   fadd: () => { const v = val('new'), m = v && isOurs(v); if (m) addSkill({ ready: m.key, need: 2 }); else if (v) openDialog('ownskill', { name: v }); },
   fsector: () => { if (sectorOf('ty').sector.length < 3) { $('#tyerr').textContent = t('Γράψτε με τι ασχολείται η εταιρεία.', 'Write what the company does.'); return; } saveSector(); },
   fadapt: () => { const x = chosen(); if (!x.skills.length) { $('#oerr').textContent = t('Διαλέξτε τουλάχιστον μία.', 'Pick at least one.'); return; } act('skills/many', x, null, { button: '#ogo', then: () => { keepLook({}); draw(true); toast(t('Η λίστα προσαρμόστηκε. Βάλτε και ποιος κάνει τι σήμερα.', 'The list now fits your sector. Enter who does what today as well.'), () => DO.fill(), t('Συμπλήρωση', 'Fill in')); } }); },
-  flib: () => { const keys = libPicked(); if (!keys.length) { $('#de').textContent = t('Διαλέξτε τουλάχιστον μία.', 'Pick at least one.'); return; } act('skills/many', { skills: keys.map(ready => ({ ready, need: 2 })) }, r => t(`Προστέθηκαν στη λίστα: ${r.added}.`, `Added to the list: ${r.added}.`)); },
-  fown: () => act('skills', skillValues(), t('Προστέθηκε στη λίστα και στον πίνακα.', 'Added to the list and the team table.')),
+  flib: () => { const keys = libPicked(); if (!keys.length) { $('#de').textContent = t('Διαλέξτε τουλάχιστον μία.', 'Pick at least one.'); return; } act('skills/many', { skills: keys }, r => t(`Προστέθηκαν στη λίστα: ${r.added}.`, `Added to the list: ${r.added}.`)); },
+  fown: () => { const also = S.carry || []; act('skills', skillValues(), t('Προστέθηκε στη λίστα και στον πίνακα.', 'Added to the list and the team table.'), { then: () => { S.carry = []; if (also.length) act('skills/many', { skills: also }, r => t(`Προστέθηκαν στη λίστα: ${r.added + 1}.`, `Added to the list: ${r.added + 1}.`)); } }); },
   fask: () => { const name = val('aq'); act('wish', { name }, t('Στάλθηκε στον εργοδότη, με το όνομά σου.', 'Sent to your employer, with your name.')); },
   fname: () => act('me', { name: val('myname') }, t('Αποθηκεύτηκε.', 'Saved.')), fco: () => act('company', { name: val('coname') }, t('Αποθηκεύτηκε.', 'Saved.')),
   fpass: async () => { $('#passerr').textContent = ''; try { await api('password', { old: $('#pold')?.value || '', password: $('#pnew').value }); $('#pnew').value = ''; if ($('#pold')) $('#pold').value = ''; else { await reload(); draw(true); } toast(t('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.', 'Password changed. Your other devices were signed out.')); } catch (e) { $('#passerr').textContent = e.message; } },
