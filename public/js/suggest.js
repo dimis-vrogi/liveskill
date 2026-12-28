@@ -186,7 +186,7 @@ export function suggest(w, side, text = '', months = 3) {
     { days: 30, text: [`Αν δεν την ξέρει κανείς, κλείστε μία ημέρα με κάποιον έμπειρο απ’ έξω: ${m.name[0]}.`, `If nobody knows it, book a day with someone experienced from outside: ${m.name[1]}.`] });
   if (blank) steps.push({ days: 3, text: ['Βάλτε στη σελίδα «Ομάδα» ποιος κάνει τι σήμερα. Τότε φαίνονται τα πραγματικά κενά.', 'Enter who does what today on the Team page. Then the real gaps show.'] });
   for (const s of blank ? [] : gaps.slice(0, 2)) {
-    if (!goalFor(s)) steps.push({ days: 10, skill: s.id, goal: 1, text: [`Βάλτε ομαδικό στόχο: ${people(s.need)[0]} χωρίς βοήθεια.`, `Set a team goal: ${people(s.need)[1]} working alone.`] });
+    if (!goalFor(s)) steps.push({ days: 10, skill: s.id, goal: 1, text: [`Βάλτε ομαδικό στόχο για «${s.name[0]}»: ${people(s.need)[0]} χωρίς βοήθεια.`, `Set a team goal for “${s.name[1]}”: ${people(s.need)[1]} working alone.`] });
     steps.push(at(s) ? { days: 21, skill: s.id, text: ['Στην επόμενη τέτοια δουλειά να πάει και δεύτερο άτομο, για να τη μάθει.', 'Send a second person along to the next such job, to learn it.'] } : { days: 30, skill: s.id, text: ['Φέρτε κάποιον έμπειρο απ’ έξω για μία ημέρα, να το δείξει σε δύο άτομα.', 'Bring in someone experienced for a day, to show two people how it is done.'] });
   }
   if (!steps.length) steps.push({ days: 14, text: ['Κάθε δουλειά έχει αρκετούς ανθρώπους. Ζητήστε από την ομάδα μία απόδειξη τον μήνα, για να μένει το αρχείο ζωντανό.', 'Every job has enough people. Ask the team for one proof a month, to keep the record alive.'] });

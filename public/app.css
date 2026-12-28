@@ -245,3 +245,8 @@ input[type=search]{appearance:none;width:100%;min-height:50px;padding:10px 14px;
 /* bigger teams */
 .finder{max-width:340px;margin:0 0 14px}.scroll.tall{max-height:min(76vh,820px);overflow:auto;overscroll-behavior:auto}.tall .grid{border-collapse:separate}.tall .grid thead th,.tall .grid thead td{position:sticky;top:0;z-index:2;background:var(--card,var(--bg))}.tall .grid thead th.name{left:0;z-index:3}
 .tall .grid thead th,.tall .grid thead td{box-shadow:0 0 0 3px var(--bg)}.tall .grid tbody .name{box-shadow:-3px 0 0 var(--bg)}
+/* pages that belong together */
+.subnav{display:flex;gap:4px;margin:0 0 16px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}.subnav a{flex:none;display:flex;align-items:center;min-height:46px;padding:0 14px;border-bottom:3px solid transparent;color:var(--mut);font-weight:650;text-decoration:none}.subnav a:hover{color:var(--ink)}.subnav a[aria-current]{border-color:var(--act);color:var(--ink)}
+.head p .tag{margin-left:10px;vertical-align:-2px}.sees thead td{border:0}
+@media(min-width:760px){.bar-note{flex-wrap:nowrap}.bar-note select{width:auto;flex:0 1 280px}}
+@media(min-width:760px){.shorts{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
