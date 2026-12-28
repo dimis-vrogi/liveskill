@@ -2,7 +2,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Browser, makeCompany, PASS, plus, mails, flush, end, db, base, calls, answers } from './helpers.js';
-import { suggest, world, ideas, hows, WANTS, MORE, LIBRARY, named } from '../public/js/suggest.js';
+import { EXTRA, TOPICS } from '../public/js/extra.js';
+import { search, firstPicks, suggest, world, ideas, hows, WANTS, MORE, LIBRARY, named } from '../public/js/suggest.js';
 import { TYPES, KINDS, DEMOS, SHARED, COURSES, tasksFor, nearest } from '../public/js/content.js';
 import { check } from '../src/suggest.js';
 
@@ -21,7 +22,7 @@ test('every ready example gets an answer that fits the example team, in both lan
     for (const text of [['', ''], ...WANTS[type][side].filter(x => x.say).map(x => x.say)]) for (const months of [1, 3, 6]) {
       const [a, b] = text.map(x => suggest(w, side, x, months)), tag = `${type} ${side} ${text[1]}`; assert.deepEqual(a.skills, b.skills, tag); assert.deepEqual(a.steps, b.steps, tag); assert.equal(a.note, '', tag);
       assert.ok(a.skills.length >= 1 && a.skills.length <= 4 && a.steps.length >= 2 && a.steps.length <= 5, `${tag} ${a.skills.length} ${a.steps.length}`);
-      for (const s of a.skills) { assert.ok(s.why.every(x => x.length > 5), tag); if (s.id) { assert.ok(on.has(s.id)); if (side === 'me') assert.ok(s.to > (w.mine[s.id] ?? 0) && s.to <= 3); } else assert.ok(MORE[type].some(m => m.key === s.ready) && s.good.length === 2); }
+      for (const s of a.skills) { assert.ok(s.why.every(x => x.length > 5), tag); if (s.id) { assert.ok(on.has(s.id)); if (side === 'me') assert.ok(s.to > (w.mine[s.id] ?? 0) && s.to <= 3); } else assert.ok(LIBRARY.some(m => m.type === type && m.key === s.ready) && s.good.length === 2); }
       for (const s of a.steps) { assert.ok(s.text.length === 2 && s.text.every(x => x.length > 5 && x.length <= 240 && !/undefined|\.\./.test(x)), `${tag}: ${s.text}`); assert.ok(s.days >= 1 && s.days <= Math.max(35, months * 30), `${tag} ${s.days}`); if (s.skill) assert.ok(on.has(s.skill)); if (s.course) assert.ok(COURSES.some(c => c.url === s.course)); if (side === 'co') assert.ok(!names.some(n => s.text.join().includes(n)), 'the company’s steps name nobody'); }
     }
   }
@@ -114,7 +115,7 @@ async function founder(type, sector) { const b = new Browser(), r = await b.post
 
 test('the ready lists are complete: one key, one name in a sector, both languages, words without accents', () => {
   assert.equal(new Set(LIBRARY.map(s => s.key)).size, LIBRARY.length); assert.ok(KINDS.length === 13);
-  for (const k of KINDS) { const T = TYPES[k], list = [...T.skills, ...MORE[k]]; for (const f of ['name', 'short', 'usual', 'confirms', 'remind', 'audit']) assert.ok(T[f].length === 2 && T[f].every(Boolean), `${k} ${f}`); assert.equal(new Set(list.map(s => s.name[0])).size, list.length, k); assert.ok(T.certs.length >= 3 && T.kinds.length >= 3 && T.skills.length >= 7, k);
+  for (const k of KINDS) { const T = TYPES[k], list = [...T.skills, ...MORE[k], ...EXTRA[k]]; for (const f of ['name', 'short', 'usual', 'confirms', 'remind', 'audit']) assert.ok(T[f].length === 2 && T[f].every(Boolean), `${k} ${f}`); assert.equal(new Set(list.map(s => s.name[0])).size, list.length, k); assert.ok(T.certs.length >= 3 && T.kinds.length >= 3 && T.skills.length >= 7, k);
     for (const s of list) { assert.ok([s.name, s.good].every(x => x.length === 2 && x.every(y => y.length > 1 && y.length <= 160)), s.key || s.id); for (const w of s.words || []) assert.ok(/^[a-zα-ω0-9 /]+$/.test(w) && !/ς/.test(w), `${k}: ${w}`); } }
   for (const [say, k] of [['Ξενοδοχείο στη Νάξο', 'hosp'], ['Λογιστικό γραφείο', 'fin'], ['Dental clinic', 'care'], ['Ηλεκτρολογικές εγκαταστάσεις', 'con'], ['Εταιρεία λογισμικού', 'soft'], ['Κομμωτήριο', undefined], ['', undefined]]) assert.equal(nearest(say), k, say);
 });
@@ -146,4 +147,12 @@ test('a skill in their own words is looked up, changed and saved in both languag
 test('without a search the AI still answers, and it says so', async () => {
   both({ web: () => [{ error: { message: 'web search is not enabled' } }, 400], ask: () => SKILL('Σκηνογραφία', 'Stage design') }); const r = await A.boss.post('skills/look', { name: 'Σκηνογραφία' }); assert.equal(r.status, 200, JSON.stringify(r)); assert.deepEqual(r.links, []);
   both({ web: () => found(), ask: () => ({ nonsense: 1 }) }); assert.equal((await A.boss.post('skills/look', { name: 'Κάτι άσχετο' })).status, 502); delete answers['/claude/v1/messages'];
+});
+
+test('the library is large, but shows five at first and never more than it should', async () => {
+  assert.ok(LIBRARY.length >= 300); const all = LIBRARY.map(s => s.name[0].toLowerCase()); for (const [k, l] of Object.entries(EXTRA)) { assert.equal(l.length, 12, k); assert.equal(TOPICS[k].length, 3); for (const s of l) { assert.ok(s.topic >= 0 && s.topic < 3 && s.levels.length === 3 && s.words.length && all.indexOf(s.name[0].toLowerCase()) === all.lastIndexOf(s.name[0].toLowerCase()), s.key); assert.ok([...s.name, ...s.good, ...(s.safe || [])].every((x, i) => /[α-ωά-ώΑ-Ω]/.test(x) === (i % 2 === 0) || /^[\w/ ()-]+$/.test(x)), s.key); } }
+  for (const k of KINDS) { const p = firstPicks(LIBRARY, k), five = p.slice(0, 5); assert.equal(p.length, MORE[k].length + 12); assert.ok(new Set(five.map(s => s.topic ?? 'more')).size >= 3, 'five of different kinds'); }
+  for (const [q, type, name] of [['excel', 'pm', 'Spreadsheets (Excel)'], ['πλακάκια', 'con', 'Tiling and flooring'], ['κρασί', 'hosp', 'Wine and pairing'], ['painting', 'con', 'Painting'], ['εκτύπωση', 'mkt', 'Print production'], ['ΠΡΩΤΕΣ ΒΟΗΘΕΙΕΣ', 'con', 'First aid at work'], ['βάψιμο', 'pm', 'Painting']]) assert.ok(search(LIBRARY, q, type).slice(0, 3).some(s => s.name[1] === name), `${q}: ${search(LIBRARY, q, type).slice(0, 3).map(s => s.name[1])}`);
+  assert.deepEqual(search(LIBRARY, 'ξξξξ', 'pm'), []); assert.deepEqual(search(LIBRARY, '  ', 'pm'), []);
+  const c = await makeCompany('lib', {}); assert.equal((await c.boss.state()).skills.length, 16, 'a new company still starts with its short list'); const r = await c.boss.post('skills/many', { skills: [{ ready: 'con-11' }, { ready: 'other-5', need: 1 }] }); assert.equal(r.added, 2); const s = (await c.boss.state()).skills.find(x => x.key === 'con-11'); assert.equal(s.name[1], 'Tiling and flooring');
 });

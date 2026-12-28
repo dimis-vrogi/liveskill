@@ -1,7 +1,8 @@
 /* "More…": a sector or a skill that is not in our lists. The company writes it in its own words, and the AI, when it is on, looks it up and proposes the rest.
    Nothing that the AI proposes is saved before the manager has seen it. */
 import { TYPES, KINDS, nearest, tasksFor } from './content.js';
-import { LIBRARY, named } from './suggest.js';
+import { LIBRARY, MORE, named, search, firstPicks } from './suggest.js';
+import { TOPICS } from './extra.js';
 import { S, D, $, $$, t, L, H, esc, icon, chip, btn, flat, api, type, skills, means } from './core.js';
 import { readyNames } from './levelnames.js';
 
@@ -44,16 +45,18 @@ export const chosen = () => { const r = S.look.got; return { skills: $$('#fadapt
 
 /* ---------- the skills ---------- */
 const missing = () => { const on = D().skills.filter(s => !s.off), have = new Set(on.flatMap(s => s.name.map(flat))), keys = new Set(on.map(s => s.key).filter(Boolean)); return LIBRARY.filter(x => !keys.has(x.key) && !x.name.some(n => have.has(flat(n)))); };
-export const nameList = id => `<datalist id="${id}">${[...new Set(missing().filter(x => x.type !== 'other').map(x => L(x.name)))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+/* names to pick while typing: at most six, and only once they have typed something */
+export const nameList = id => `<datalist id="${id}"></datalist>`;
+export function fillNames(field) { const l = field.list; if (l) l.innerHTML = field.value.trim().length < 2 ? '' : search(missing(), field.value, D().co.type).slice(0, 6).map(s => `<option value="${esc(L(s.name))}">`).join(''); }
 const at = () => S.lang === 'en' ? 1 : 0;
 export const isOurs = name => named(name);
 
 export const MORE_DIALOGS = {
-  /* every ready skill, by sector */
+  /* The library holds hundreds of skills, so it opens with five. The rest is behind the search or a closed topic */
   library(a, { top, err, submit }) {
-    const list = missing(), order = [D().co.type, ...KINDS.filter(k => k !== D().co.type)];
-    return `<form id="flib">${top(t('Έτοιμες δεξιότητες', 'Ready skills'))}<div><label for="lq">${t('Αναζήτηση', 'Search')}</label><input type="text" inputmode="search" id="lq" autocomplete="off" placeholder="${t('π.χ. ταμείο', 'e.g. till')}"></div>
-      <div class="lib">${order.map((k, i) => { const some = list.filter(x => x.type === k); return some.length ? `<details class="extra" ${i ? '' : 'open'}><summary>${k === 'other' ? t('Γενικές', 'General') : H(TYPES[k].name)}</summary><ul class="offer">${some.map(x => `<li data-find="${esc(flat(x.name.join(' ') + ' ' + x.good.join(' ')))}"><label><input type="checkbox" name="lib" value="${x.key}"><span><b>${H(x.name)}</b>${H(x.good)}</span></label></li>`).join('')}</ul></details>` : ''; }).join('')}<p class="mut" id="lnone" hidden>${t('Δεν υπάρχει έτοιμη. Γράψτε τη δική σας.', 'There is no ready one. Write your own.')}</p></div>${err}<div class="row">${submit(t('Προσθήκη', 'Add'))}${btn(t('Γράψτε δική σας', 'Write your own'), 'ownskill', '', 'line')}</div></form>`;
+    S.lib = { on: new Set(), page: 0 };
+    return `<form id="flib">${top(t('Έτοιμες δεξιότητες', 'Ready skills'))}<div><label for="lq">${t('Τι ψάχνετε;', 'What are you looking for?')}</label><input type="text" inputmode="search" id="lq" autocomplete="off" placeholder="${t('π.χ. ασφάλεια, Excel, παραλαβή', 'e.g. safety, Excel, delivery')}"></div>
+      <div id="libv" class="lib">${libView('')}</div><p class="small mut" id="lnote" role="status"></p>${err}<div class="row">${submit(t('Προσθήκη', 'Add'))}${btn(t('Γράψτε δική σας', 'Write your own'), 'ownskill', '', 'line')}</div></form>`;
   },
   /* a new skill in their own words */
   ownskill(a, { top, err, submit }) {
@@ -87,7 +90,28 @@ export function skillValues(old = {}) {
   const two = (x, found, was) => [found, was].find(p => p && L(p) === x) || (x && was && was[0] !== was[1] ? both(x, was[1 - at()]) : [x, x]), p = [two(v('p1'), g.practice?.[0], old.practice?.[0]), two(v('p2'), g.practice?.[1], old.practice?.[1])];
   return { name: old.id ? both(v('sn'), v('sn2') || v('sn')) : two(v('sn'), g.name), good: two(v('sg'), g.good, old.good), safe: two(v('sf'), g.safe, old.safe), practice: p.some(x => x[0]) ? p : null, levels: [1, 2, 3].map(n => { const x = v(`l${n}`), ready = readyNames(old.key)[n - 1]; return !x || x === L(ready) ? ['', ''] : g.levels?.[n - 1] || old.levels?.[n - 1] ? two(x, g.levels?.[n - 1], old.levels?.[n - 1]) : both(x, ready[1 - at()]); }), ...($('#sk') ? { need: v('sk') } : {}) };
 }
-export function sift(words) {
-  const q = flat(words).trim(); let any = 0;
-  for (const d of $$('.lib details')) { let n = 0; for (const li of d.querySelectorAll('li')) { li.hidden = !!q && !li.dataset.find.includes(q); if (!li.hidden) n++; } d.hidden = !n; if (q) d.open = true; any += n; } $('#lnone').hidden = !!any;
+/* ---------- inside the library ---------- */
+const pickRow = (s, brief, from) => `<li><label><input type="checkbox" name="lib" value="${s.key}" ${S.lib.on.has(s.key) ? 'checked' : ''}><span><b>${H(s.name)}</b>${brief ? '' : H(s.good)}${from && s.type !== D().co.type ? `<em>${s.type === 'other' ? t('Για κάθε κλάδο', 'For any sector') : H(TYPES[s.type].name)}</em>` : ''}</span></label></li>`;
+const rows = (list, brief, from) => `<ul class="offer ${brief ? 'brief' : ''}">${list.map(s => pickRow(s, brief, from)).join('')}</ul>`;
+const fold = (name, n, body) => `<details class="extra fold"><summary>${name} <span class="mut">${n}</span></summary>${body}</details>`;
+/* one sector: what is usual, what is new, and its topics */
+function sectorFolds(list, k, brief) {
+  const own = list.filter(s => s.type === k), base = own.filter(s => TYPES[k].skills.some(x => x.id === s.key)), more = own.filter(s => MORE[k].some(m => m.key === s.key));
+  return [[t('Βασικές του κλάδου', 'The sector’s basics'), base], [t('Όλο και πιο συχνές', 'Asked for more and more'), more], ...TOPICS[k].map((x, i) => [H(x), own.filter(s => s.topic === i)])].filter(x => x[1].length).map(([name, l]) => fold(name, l.length, rows(l, brief))).join('');
+}
+function libView(q) {
+  const list = missing(), k = D().co.type;
+  if (q.trim()) { const hits = search(list, q, k), some = hits.slice(0, 8); return some.length ? `${rows(some, false, true)}${hits.length > 8 ? `<p class="small mut">${t(`Και άλλες ${hits.length - 8}. Γράψτε κάτι πιο συγκεκριμένο για να τις δείτε.`, `And ${hits.length - 8} more. Write something more specific to see them.`)}</p>` : ''}` : `<p class="mut">${t('Δεν υπάρχει έτοιμη. Γράψτε τη δική σας.', 'There is no ready one. Write your own.')}</p>`; }
+  const off = new Set(D().skills.filter(s => s.off).map(s => s.key)), first = firstPicks(list.filter(s => !off.has(s.key)), k), pages = Math.ceil(first.length / 5), at = S.lib.page % Math.max(1, pages), some = first.slice(at * 5, at * 5 + 5), rest = KINDS.filter(x => x !== k && x !== 'other');
+  return `${some.length ? `<div class="row ends2"><h3>${t('Προτάσεις για εσάς', 'Suggested for you')}</h3>${pages > 1 ? btn(t('Άλλες πέντε', 'Another five'), 'libmore', '', 'line small') : ''}</div>${rows(some)}` : ''}
+    <h3>${t('Ανά θέμα', 'By topic')}</h3>${sectorFolds(list, k)}${k === 'other' ? '' : fold(t('Για κάθε κλάδο', 'For any sector'), list.filter(s => s.type === 'other').length, rows(list.filter(s => s.type === 'other'), true))}
+    ${fold(t('Άλλοι κλάδοι', 'Other sectors'), rest.length, `<div class="inner">${rest.map(x => fold(H(TYPES[x].name), list.filter(s => s.type === x).length, sectorFolds(list, x, true))).join('')}</div>`)}`;
+}
+export const sift = q => { $('#libv').innerHTML = libView(q); $('#libv').scrollTop = 0; };
+export const libMore = () => { S.lib.page++; sift(''); };
+export const libPicked = () => [...S.lib.on];
+export function libPick(box) {
+  S.lib.on[box.checked ? 'add' : 'delete'](box.value); for (const x of $$('#libv [name=lib]')) if (x.value === box.value) x.checked = box.checked;
+  const n = S.lib.on.size, all = skills().filter(s => s.tech).length + n; $('#flib #go').textContent = n ? t(`Προσθήκη (${n})`, `Add (${n})`) : t('Προσθήκη', 'Add');
+  $('#lnote').textContent = n && all > 15 ? t(`Η λίστα σας θα έχει ${all} τεχνικές δεξιότητες. Με 8 έως 15 η ομάδα βρίσκει πιο εύκολα τι ψάχνει.`, `Your list will have ${all} technical skills. With 8 to 15, the team finds things more easily.`) : '';
 }

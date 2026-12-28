@@ -1,6 +1,7 @@
 /* What the three levels are called on each skill. The meaning is the same everywhere: 1 with help, 2 without help, 3 shows others.
    The employer can write other names for a skill (skills.levels). A skill without names of its own uses the general ones. */
 import { LEVELS } from './content.js';
+import { EXTRA } from './extra.js';
 
 /* key: three in Greek, then three in English */
 const N = `
@@ -161,6 +162,7 @@ G3 Εύρεση συνεργατών|Διαχείριση συνεργασίας
 F1 Βοήθεια στην άφιξη|Διαχείριση καταλύματος|Καθοδήγηση διαχειριστών / Helps with check-in|Runs the listing|Coaches hosts
 F2 Καταγραφή κατανάλωσης|Πρόταση εξοικονόμησης|Καθοδήγηση στην ενέργεια / Logs consumption|Finds savings|Coaches on energy`;
 export const NAMES = Object.fromEntries(N.trim().split('\n').map(l => { const at = l.indexOf(' '), [el, en] = l.slice(at + 1).split(' / ').map(x => x.split('|')); return [l.slice(0, at), el.map((x, i) => [x, en[i]])]; }));
+for (const s of Object.values(EXTRA).flat()) NAMES[s.key] = s.levels;
 
 /* the ready names of a skill, without what the employer wrote */
 export const readyNames = key => NAMES[key] || LEVELS.slice(1);

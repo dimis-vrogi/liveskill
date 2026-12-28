@@ -3,6 +3,7 @@
    Nothing here touches the page, so the tests can run it. Texts are ['ελληνικά', 'English']. */
 import { TASKS, tasksFor, COURSES, TYPES, KINDS } from './content.js';
 import { SECTORS } from './sectors.js';
+import { EXTRA } from './extra.js';
 import { flat, dot } from './words.js';
 
 /* How people write about each skill: the beginnings of words, small, without accents, with σ at the end. A space at the end means the whole word. */
@@ -54,9 +55,26 @@ export const MORE = {
 };
 for (const [k, x] of Object.entries(SECTORS)) MORE[k] = x.more;
 /* every ready skill of every sector, to pick from: [{ key, type, name, good, safe, words }] */
-export const LIBRARY = KINDS.flatMap(type => [...MORE[type], ...TYPES[type].skills.map(s => ({ ...s, key: s.id }))].map(s => ({ ...s, type })));
+export const LIBRARY = KINDS.flatMap(type => [...MORE[type], ...EXTRA[type], ...TYPES[type].skills.map(s => ({ ...s, key: s.id }))].map(s => ({ ...s, type })));
 export const moreOf = key => LIBRARY.find(x => x.key === key);
 export const named = name => LIBRARY.find(x => x.name.some(n => flat(n) === flat(name)));
+
+/* Search in the ready skills, best first: the name, then the words people use for it, then what a good proof is. type: their own sector comes first */
+export function search(list, text, type) {
+  const w = flat(text).split(/[^\p{L}\p{N}/]+/u).filter(Boolean), out = [], seen = new Set(); if (!w.length) return out;
+  const stem = x => x.length > 5 ? x.slice(0, Math.max(5, x.length - 2)) : x;                 /* εκτυπώσεις finds εκτύπωση */
+  for (const s of list) {
+    const name = ` ${s.name.map(flat).join(' ')} `, first = s.name.some(n => flat(n).startsWith(w[0])), words = (s.words || WORDS[s.key] || []), good = ` ${s.good.map(flat).join(' ')} `; let score = 0;
+    for (const q of w) { const n = name.includes(' ' + q) ? 6 : name.includes(' ' + stem(q)) ? 5 : words.some(x => x.trim().startsWith(q) || (x.trim().length > 2 && q.startsWith(x.trim()))) ? 3 : good.includes(' ' + stem(q)) ? 1 : 0; if (!n) { score = 0; break; } score += n; }
+    if (score && !seen.has(flat(s.name[0]))) { seen.add(flat(s.name[0])); out.push([score + (first ? 2 : 0) + (s.type === type ? 2.5 : 0), s]); }
+  }
+  return out.sort((a, b) => b[0] - a[0]).map(x => x[1]);
+}
+/* What to show first in the library: what is often missing in their sector, then one of each topic in turn */
+export function firstPicks(list, type) {
+  const own = list.filter(s => s.type === type), more = own.filter(s => MORE[type].some(m => m.key === s.key)), topics = [more]; for (const s of own) if (s.topic !== undefined) (topics[s.topic + 1] ??= []).push(s);
+  const out = [], rows = topics.filter(Boolean); for (let i = 0; rows.some(r => r[i]); i++) for (const r of rows) if (r[i]) out.push(r[i]); return out;
+}
 
 /* What people often want. The ones with say are offered as ready sentences under the field. leaving: somebody is about to go. */
 export const WANTS = {
@@ -129,7 +147,10 @@ export function read(w, side, text) {
   const own = w.skills.filter(s => says(x, WORDS[s.key] || moreOf(s.key)?.words) || (!s.key && uniq([...pad(s.name[0]).split(' '), ...pad(s.name[1]).split(' ')]).some(q => q.length > 4 && says(x, [q.slice(0, Math.max(5, q.length - 3))]))));
   const have = new Set(w.skills.map(s => s.key)), extra = (MORE[w.type] || []).filter(m => !have.has(m.key) && !w.skills.some(s => flat(s.name[0]) === flat(m.name[0]) || flat(s.name[1]) === flat(m.name[1])));
   /* first what they named, then what usually goes with it. A skill of MORE that is already on the list counts like the others */
-  return { skills: uniq([...own, ...hits.flatMap(a => [...(a.skills || []), ...(a.more || [])].map(k => byKey[k]))].filter(Boolean)), more: extra.filter(m => hits.some(a => a.more?.includes(m.key)) || (text.trim() && says(x, m.words))), extra, leaving: side === 'co' && says(x, LEAVING), empty: !text.trim() };
+  const near = extra.filter(m => hits.some(a => a.more?.includes(m.key)) || (text.trim() && says(x, m.words)));
+  /* the large library speaks up only when nothing closer fits, and with two skills at most */
+  const more = near.length || !text.trim() ? near : EXTRA[w.type].filter(m => says(x, m.words) && !have.has(m.key) && !w.skills.some(s => flat(s.name[0]) === flat(m.name[0]))).slice(0, 2);
+  return { skills: uniq([...own, ...hits.flatMap(a => [...(a.skills || []), ...(a.more || [])].map(k => byKey[k]))].filter(Boolean)), more, extra, leaving: side === 'co' && says(x, LEAVING), empty: !text.trim() };
 }
 
 /* ideas for one person's next goals, best first. asked: the skills that match what they wrote */
