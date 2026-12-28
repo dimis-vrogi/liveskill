@@ -6,6 +6,7 @@ import { TYPES, RENEWED } from '../public/js/content.js';
 import { tell } from './tell.js';
 import { linkName, linkTitle } from './links.js';
 
+export const OUT = me => me.lang === 'en' ? ' (outside the company)' : ' (εκτός εταιρείας)';
 const ruleBroken = e => {
   if (e.code === 'LS001') throw new Oops(403, 'Την απόδειξη την επιβεβαιώνει κάποιος άλλος.', 'Someone else has to confirm this proof.', 'self');
   if (e.code === 'LS002') throw new Oops(403, 'Επιβεβαιώνει μόνο όποιος έχει ήδη αυτό το επίπεδο.', 'Only someone who already has this level can confirm it.', 'level');
@@ -25,9 +26,9 @@ export async function sendProof(db, w, p) {
   const out = await db.tx(w, async q => {
     const s = await q.one(`SELECT id, name_el, name_en FROM skills WHERE id = $1 AND archived_at IS NULL`, [id(p.skill)]); if (!s) throw notFound();
     const level = whole(p.level, 1, 3), able = (await q(`SELECT member_id FROM can_confirm() WHERE skill_id = $1 AND level >= $2 AND member_id <> $3`, [s.id, level, w.member])).map(r => r.member_id);
-    if (!able.length) throw new Oops(400, `Κανείς στην ομάδα δεν έχει ακόμη επίπεδο ${level} εδώ. Διάλεξε χαμηλότερο επίπεδο ή ζήτησε από τον υπεύθυνο να βάλει αρχικά επίπεδα.`, `Nobody in the team has level ${level} here yet. Choose a lower level, or ask your manager to enter starting levels.`, 'nobody');
+    /* nobody has the level yet: the proof waits for the starting levels, or for someone outside the company */
     let ask = p.ask ? id(p.ask) : null; if (ask && !able.includes(ask)) throw new Oops(400, 'Αυτός ο συνάδελφος δεν μπορεί να επιβεβαιώσει αυτό το επίπεδο.', 'This colleague cannot confirm this level.', 'ask');
-    if (!ask && p.choose) {                             /* from Slack and Teams: ask whoever has the fewest waiting */
+    if (!ask && p.choose && able.length) {                             /* from Slack and Teams: ask whoever has the fewest waiting */
       const load = Object.fromEntries((await q.sys(x => x(`SELECT ask_id, count(*) AS n FROM proofs WHERE state = 'wait' AND ask_id = ANY($1) GROUP BY ask_id`, [able]))).map(r => [r.ask_id, r.n]));
       ask = able.sort((a, b) => (load[a] || 0) - (load[b] || 0))[0];
     }
@@ -38,8 +39,9 @@ export async function sendProof(db, w, p) {
     const pid = await q.val(`INSERT INTO proofs (company_id, member_id, skill_id, kind, level, note, ref, link, source, ask_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
       [w.company, w.member, s.id, text(p.kind, 20, 2) || 'other', level, note, ref, link, p.source || 'web', ask]);
     if (file) await q(`UPDATE files SET proof_id = $2 WHERE id = $1`, [file.id, pid]);
-    await q.sys(x => tell(x, ask ? [ask] : able.slice(0, 5), 'ask', { key: `ask ${pid}`, by: w.name, skill: [s.name_el, s.name_en], level, path: ask ? '/app/today' : '/app/today' }));
-    return { id: pid, ask, link, ref, skill: [s.name_el, s.name_en] };
+    if (!able.length) await q.sys(async x => tell(x, (await x(`SELECT id FROM members WHERE company_id = $1 AND manager AND left_at IS NULL AND id <> $2`, [w.company, w.member])).map(r => r.id), 'levels', { key: `levels ${s.id} ${new Date().toISOString().slice(0, 10)}`, skill: [s.name_el, s.name_en], path: '/app/confirm' }));
+    else await q.sys(x => tell(x, ask ? [ask] : able.slice(0, 5), 'ask', { key: `ask ${pid}`, by: w.name, skill: [s.name_el, s.name_en], level, path: ask ? '/app/today' : '/app/today' }));
+    return { id: pid, ask, alone: !able.length, link, ref, skill: [s.name_el, s.name_en] };
   }).catch(ruleBroken);
   if (out.link) linkTitle(out.link).then(t => t && db.system(q => q(`UPDATE proofs SET ref = $2 WHERE id = $1`, [out.id, t])).catch(() => {}));   /* a public pull request gets its title, a little later */
   return out;
@@ -183,7 +185,7 @@ export function routes(db) {
       const next = new Date(Date.parse(to) + 864e5).toISOString().slice(0, 10), a = await at(from), z = await at(next);
       return {
         person: p, from, to, skills: z.map((s, i) => ({ id: s.id, name: [s.name_el, s.name_en], before: Math.max(a[i].start ?? 0, a[i].proof ?? 0), after: Math.max(s.start ?? 0, s.proof ?? 0) })),
-        proofs: await q(`SELECT p.skill_id AS s, p.level AS n, p.kind AS k, p.ref, p.note, p.answered_at AS at, p.by_name AS by, p.feedback AS fb FROM proofs p WHERE p.member_id = $1 AND p.state = 'ok' AND (p.answered_at AT TIME ZONE 'Europe/Athens')::date BETWEEN $2 AND $3 ORDER BY p.answered_at`, [pid, from, to]),
+        proofs: await q(`SELECT p.skill_id AS s, p.level AS n, p.kind AS k, p.ref, p.note, p.answered_at AS at, p.by_name || CASE WHEN p.outside THEN $4 ELSE '' END AS by, p.feedback AS fb FROM proofs p WHERE p.member_id = $1 AND p.state = 'ok' AND (p.answered_at AT TIME ZONE 'Europe/Athens')::date BETWEEN $2 AND $3 ORDER BY p.answered_at`, [pid, from, to, OUT(me)]),
         goals: await q(`SELECT skill_id AS s, level AS n, due, reached_at FROM goals WHERE member_id = $1 AND dropped_at IS NULL AND ((reached_at IS NOT NULL AND reached_at::date BETWEEN $2 AND $3) OR (due BETWEEN $2 AND $3)) ORDER BY due`, [pid, from, to]),
         certs: await q(`SELECT name, issued, expires FROM certs WHERE member_id = $1 AND removed_at IS NULL AND issued BETWEEN $2 AND $3 ORDER BY issued`, [pid, from, to]),
       };

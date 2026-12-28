@@ -1,4 +1,5 @@
 /* One answer with everything the open page needs. The database decides which rows this person gets. */
+import { OUT } from './work.js';
 import { cfg } from './config.js';
 import { on, Oops, json, sendJson, send, signIn, text, limit, site, id as idOf } from './http.js';
 import { member, who } from './company.js';
@@ -13,7 +14,7 @@ export function routes(db) {
       phones: await q.val(`SELECT count(*) FROM phones WHERE user_id = $1`, [me.user]), chat: me.member && await q(`SELECT kind FROM ext_users WHERE member_id = $1`, [me.member]),
       feeds: me.member ? (await q(`SELECT side FROM feeds WHERE user_id = $1 AND member_id = $2`, [me.user, me.member])).map(x => x.side) : [],
       apps: me.company ? await q(`SELECT kind, name, broken_at IS NOT NULL AS broken, data->>'own' AS own FROM integrations WHERE company_id = $1`, [me.company]) : [],
-      asks: me.manager ? await q(`SELECT p.id, p.skill_id AS s, p.ask_id AS ask, p.sent_at AS at, p.nudged_at AS nudged FROM proofs p WHERE p.company_id = $1 AND p.state = 'wait' AND p.member_id <> $2 ORDER BY p.sent_at`, [me.company, me.member]) : [],
+      asks: me.manager ? await q(`SELECT p.id, p.skill_id AS s, p.ask_id AS ask, p.sent_at AS at, p.nudged_at AS nudged, NOT EXISTS (SELECT 1 FROM levels l JOIN members m ON m.id = l.member_id WHERE l.skill_id = p.skill_id AND l.level >= p.level AND l.member_id <> p.member_id AND m.left_at IS NULL) AS alone FROM proofs p WHERE p.company_id = $1 AND p.state = 'wait' AND p.member_id <> $2 ORDER BY p.sent_at`, [me.company, me.member]) : [],
     }));
     const boss = !!me.email && me.verified && cfg.operators.includes(me.email), waiting = boss ? await db.system(q => q.val(`SELECT count(*) FROM companies WHERE active_at IS NULL AND NOT sandbox`)) : 0;
     const base = { me: { user: me.user, member: me.member, login: me.login, email: me.email, account: me.name, name: me.member_name || me.name, title: me.title || '', lang: me.lang, manager: !!me.manager, owner: !!me.owner, gone: !!me.gone, verified: me.verified, google: !!me.google, hasPass: !!me.has_password, recovery: !!me.recovery, feeds: mine.feeds, aiOk: me.ai_ok, prefs: me.prefs || {}, phones: mine.phones, chat: (mine.chat || []).map(x => x.kind), companies: mine.companies, operator: boss, waiting },
@@ -26,8 +27,8 @@ export function routes(db) {
       const can = {}; if (!me.gone) for (const l of await q(`SELECT * FROM can_confirm()`)) (can[l.skill_id] ??= {})[l.member_id] = l.level;
       return {
         skills, people, lev, start, can,
-        proofs: await q(`SELECT p.id, p.member_id AS who, p.skill_id AS s, p.kind AS k, p.level AS n, p.note, p.ref, p.link, p.source AS src, p.sent_at AS at, p.ask_id AS ask, p.state, p.by_id AS by, p.by_name AS "byName", p.by_title AS "byTitle", p.answered_at AS seen, p.feedback AS fb, p.void_name AS "voidBy", p.void_reason AS "voidWhy", p.void_at AS "voidAt",
-            (SELECT jsonb_build_object('id', f.id, 'mime', f.mime, 'name', f.name) FROM files f WHERE f.proof_id = p.id LIMIT 1) AS file FROM proofs p ORDER BY p.sent_at DESC LIMIT 3000`),
+        proofs: await q(`SELECT p.id, p.member_id AS who, p.skill_id AS s, p.kind AS k, p.level AS n, p.note, p.ref, p.link, p.source AS src, p.sent_at AS at, p.ask_id AS ask, p.state, p.by_id AS by, p.by_name || CASE WHEN p.outside THEN $1 ELSE '' END AS "byName", p.outside, p.by_title AS "byTitle", p.answered_at AS seen, p.feedback AS fb, p.void_name AS "voidBy", p.void_reason AS "voidWhy", p.void_at AS "voidAt",
+            (SELECT jsonb_build_object('id', f.id, 'mime', f.mime, 'name', f.name) FROM files f WHERE f.proof_id = p.id LIMIT 1) AS file FROM proofs p ORDER BY p.sent_at DESC LIMIT 3000`, [OUT(me)]),
         goals: await q(`SELECT id, member_id AS who, skill_id AS s, level AS n, due, how, created_at AS at, reached_at AS reached FROM goals WHERE dropped_at IS NULL ORDER BY due`),
         teamGoals: me.gone ? [] : await q(`SELECT g.id, g.skill_id AS s, g.people, g.level AS n, g.due, g.reached_at AS reached FROM team_goals g WHERE g.dropped_at IS NULL ORDER BY g.due`),
         certs: await q(`SELECT c.id, c.member_id AS who, c.name, c.issued, c.expires, c.renew, c.kept, (SELECT array_agg(days ORDER BY days DESC) FROM cert_reminders r WHERE r.cert_id = c.id AND r.expires = c.expires) AS told FROM certs c WHERE c.removed_at IS NULL ORDER BY c.expires NULLS LAST, c.name`),

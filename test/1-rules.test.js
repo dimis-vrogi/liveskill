@@ -13,7 +13,7 @@ test('a waiting proof is seen by its sender and the colleague who was asked, and
   const r = await send(A.nikos); assert.equal(r.status, 200, JSON.stringify(r)); pid = r.id;
   const sees = async b => (await b.state()).proofs.some(p => p.id === pid);
   assert.equal(await sees(A.nikos), true); assert.equal(await sees(A.eleni), true); assert.equal(await sees(A.petros), false); assert.equal(await sees(A.boss), false); assert.equal(await sees(B.boss), false);
-  const s = await A.boss.state(); assert.equal(s.asks.length, 1); assert.deepEqual(Object.keys(s.asks[0]).sort(), ['ask', 'at', 'id', 'nudged', 's']);      /* the manager learns only that something waits */
+  const s = await A.boss.state(); assert.equal(s.asks.length, 1); assert.deepEqual(Object.keys(s.asks[0]).sort(), ['alone', 'ask', 'at', 'id', 'nudged', 's']);      /* the manager learns only that something waits */
 });
 test('nobody can confirm their own proof, or one above their level, or one of another company', async () => {
   assert.equal((await A.nikos.post(`proofs/${pid}/answer`, { ok: true, feedback: 'τέλειο' })).status, 403);
@@ -69,7 +69,12 @@ test('a photo is seen by those who see its proof', async () => {
   const { id } = await send(A.nikos, { file: f.id, note: '' }); assert.equal(await see(A.eleni), 200); assert.equal(await see(A.boss), 404); assert.equal(await see(A.petros), 404); assert.equal(await see(B.boss), 404); assert.equal(await see(new Browser()), 401);
   await A.eleni.post(`proofs/${id}/answer`, { ok: true, feedback: 'Σωστό' }); assert.equal(await see(A.boss), 200); assert.equal((await A.boss.state()).proofs.find(p => p.id === id).file.name, 'φωτό.jpg');
 });
-test('without someone who has the level, a proof cannot be sent', async () => { const r = await A.nikos.post('proofs', { skill: A.skills[1].id, kind: 'photo', level: 2, note: 'x' }); assert.equal(r.status, 400); assert.equal(r.code, 'nobody'); });
+test('without someone who has the level, a proof waits until the levels are entered', async () => {
+  const s = A.skills[1].id, r = await A.nikos.post('proofs', { skill: s, kind: 'photo', level: 2, note: 'Μόνο εγώ' }); assert.equal(r.status, 200); assert.equal(r.alone, true);
+  let b = await A.boss.state(); assert.ok(!b.proofs.some(p => p.id === r.id)); assert.equal(b.asks.find(a => a.id === r.id).alone, true); assert.ok(!JSON.stringify(b.asks).includes('Μόνο εγώ'));
+  await A.boss.post(`people/${A.petros.id}/levels`, { levels: { [s]: 2 } }); assert.ok((await A.petros.state()).proofs.some(p => p.id === r.id)); b = await A.boss.state(); assert.equal(b.asks.find(a => a.id === r.id).alone, false);
+  assert.equal((await A.petros.post(`proofs/${r.id}/answer`, { ok: true, feedback: 'Σωστά' })).status, 200); await A.boss.post(`people/${A.petros.id}/levels`, { levels: { [s]: null } });
+});
 test('a proof for anyone who can is seen by those who have the level', async () => {
   const { id } = await send(A.petros, { ask: null, level: 2 }), sees = async b => (await b.state()).proofs.some(p => p.id === id); assert.equal(await sees(A.eleni), true); assert.equal(await sees(A.boss), true); assert.equal(await sees(B.anna), false);
   assert.equal((await A.petros.post(`proofs/${id}/ask`, { member: A.petros.id })).status, 400); assert.equal((await A.petros.post(`proofs/${id}/ask`, { member: A.bossId })).status, 200); assert.equal(await sees(A.eleni), false); assert.equal((await A.petros.post(`proofs/${id}/remove`)).status, 200);

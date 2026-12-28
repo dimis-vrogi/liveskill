@@ -58,6 +58,13 @@ export const DIALOG = {
     const p = D().proofs.find(x => x.id === a.id), m = masters(p.s, p.n, mine()).filter(x => x.id !== p.ask);
     return `<form id="freask" data-id="${p.id}">${top(t('Ζήτα από άλλον', 'Ask someone else'))}<p class="mut">${H(skill(p.s).name)}, ${t('επίπεδο', 'level')} ${p.n}</p>${m.length ? `<div><label for="rm">${t('Ποιος θα την επιβεβαιώσει;', 'Who will confirm it?')}</label>${peopleSelect('rm', '', m)}</div>${err}${submit(t('Ζήτα επιβεβαίωση', 'Ask for confirmation'))}` : `<p>${t('Δεν υπάρχει άλλος στην ομάδα με αυτό το επίπεδο.', 'Nobody else in the team has this level.')}</p>`}</form>`;
   },
+  /* nobody inside can confirm it: a link for someone outside */
+  outside(a) {
+    const p = D().proofs.find(x => x.id === a.id); if (!p) return '';
+    if (!a.url) return `<div class="in">${top(t('Ζήτα από κάποιον εκτός εταιρείας', 'Ask someone outside the company'))}<p><b>${H(skill(p.s).name)}, ${t('επίπεδο', 'level')} ${p.n}</b></p><p>${t('Κάποιος που ξέρει τη δουλειά και σε έχει δει να την κάνεις: ένας πελάτης, ένας συνεργάτης, ένας παλιός προϊστάμενος. Ανοίγει έναν σύνδεσμο και απαντά χωρίς λογαριασμό.', 'Someone who knows the work and has seen you do it: a customer, a partner, a former manager. They open a link and answer without an account.')}</p><p class="mine small">${t('Θα δει το όνομά σου, την εταιρεία και ό,τι έστειλες σε αυτή την απόδειξη. Μην το στείλεις αν δείχνει στοιχεία πελατών. Στο αρχείο θα γράφει «εκτός εταιρείας».', 'They will see your name, the company and what you sent in this proof. Don’t send it if it shows customers’ details. The record will say “outside the company”.')}</p>${err}<div class="row">${btn(t('Φτιάξε σύνδεσμο', 'Make a link'), 'vouch', `data-id="${p.id}"`)}</div></div>`;
+    const say = t(`Γεια σας. Θα ήθελα τη γνώμη σας για μια δουλειά μου. Χρειάζεται ένα λεπτό: ${a.url}`, `Hello. I would like your opinion on a piece of my work. It takes a minute: ${a.url}`);
+    return `<div class="in">${top(t('Ο σύνδεσμος είναι έτοιμος', 'The link is ready'))}<p>${t('Στείλε τον μόνο σε αυτόν που θέλεις να απαντήσει. Ισχύει 14 ημέρες και για μία απάντηση.', 'Send it only to the person you want to answer. It works for 14 days and for one answer.')}</p><div class="copy"><input type="text" readonly value="${esc(a.url)}" aria-label="${t('Σύνδεσμος', 'Link')}">${btn(t('Αντιγραφή', 'Copy'), 'copy', `data-text="${esc(a.url)}"`, 'line small')}</div><div class="row"><a class="btn" href="viber://forward?text=${encodeURIComponent(say)}">Viber</a><a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(say)}">WhatsApp</a></div></div>`;
+  },
   /* why does this person have this level? */
   boxes() {
     const co = S.side === 'co', p = plan(co), col = (k, name) => `<div><h3>${name}</h3><ul class="order" data-col="${k}">${p[k].map(id => `<li data-id="${id}"><span class="grip" aria-hidden="true">⠿</span><label><input type="checkbox" value="${id}" ${p.off.includes(id) ? '' : 'checked'}>${esc(p.name(id))}</label><button type="button" data-do="boxup" aria-label="${t('Πάνω', 'Up')}: ${esc(p.name(id))}">↑</button><button type="button" data-do="boxdown" aria-label="${t('Κάτω', 'Down')}: ${esc(p.name(id))}">↓</button></li>`).join('')}</ul></div>`;
@@ -176,16 +183,21 @@ export function proofLevel() {
   const s = $('#ps').value, n = +radio('pl'), m = masters(s, n, mine()), k = skill(s), was = $('#pb')?.value;
   $('#pg').textContent = `${t('Καλή απόδειξη', 'Good proof')}: ${L(k.good) || t('ό,τι δείχνει ότι το έκανες', 'anything that shows you did it')}`;
   $('#pa').innerHTML = m.length ? `<label for="pb">${t('Ποιος θα την επιβεβαιώσει;', 'Who will confirm it?')}</label><select id="pb">${m.map(p => `<option value="${p.id}" ${p.id === was ? 'selected' : ''}>${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}${m.length > 1 ? `<option value="" ${was === '' ? 'selected' : ''}>${t('Όποιος από αυτούς προλάβει', 'Whichever of them gets to it first')}</option>` : ''}</select>`
-    : `<p class="err">${t(`Κανείς στην ομάδα δεν έχει ακόμη επίπεδο ${n} εδώ. Διάλεξε χαμηλότερο επίπεδο ή ζήτησε από τον υπεύθυνο να βάλει τα αρχικά επίπεδα.`, `Nobody in the team has level ${n} here yet. Choose a lower level, or ask your manager to enter the starting levels.`)}</p>`;
+    : `<p class="mine small">${t(`Κανείς άλλος στην ομάδα δεν έχει ακόμη επίπεδο ${n} εδώ. Στείλε την και θα περιμένει μέχρι να μπουν τα αρχικά επίπεδα${D().co.sandbox ? '' : ', ή ζήτα επιβεβαίωση από κάποιον εκτός εταιρείας'}.`, `Nobody else in the team has level ${n} here yet. Send it and it will wait until the starting levels are entered${D().co.sandbox ? '' : ', or ask someone outside the company to confirm it'}.`)}</p>`;
 }
 export function goalHint() { if (!$('#gs')) return; const s = $('#gs').value, n = lvl(mine(), s) ?? 0, was = +radio('gl'); $('#gl').innerHTML = levelPick('gl', was > n ? was : n + 1, n + 1); }
 export function teamHint() { const s = $('#ts').value, n = +radio('tl'), have = team().filter(p => (lvl(p.id, s) ?? 0) >= n).length; $('#th').textContent = t(`Σήμερα: ${have} από ${team().length}`, `Today: ${have} of ${team().length}`); }
 
 export function openDialog(name, args = {}) {
-  const d = $('#dlg'); S.open = { name, args }; d.innerHTML = DIALOG[name](args); if (!d.open) d.showModal(); d.scrollTop = 0;
+  const d = $('#dlg'); S.open = { name, args }; S.typed = S.warned = false; d.innerHTML = DIALOG[name](args); if (!d.open) d.showModal(); d.scrollTop = 0;
   if (name === 'proof') { proofKind(); proofLevel(); } if (name === 'teamgoal') teamHint(); if (name === 'find') { found(''); $('#fq').focus(); }
 }
-export function closeDialog() { S.open = null; shot.file = null; const d = $('#dlg'); if (d.open) d.close(); d.innerHTML = ''; }
+/* a press outside or Esc: what was typed is not lost at the first one */
+export function leaveDialog() {
+  if (!S.typed || S.warned) return closeDialog(); S.warned = true; const box = $('#dlg #de') || $('#dlg form')?.appendChild(Object.assign(document.createElement('p'), { className: 'err', id: 'de' })); if (!box) return closeDialog();
+  box.textContent = t('Δεν έχει αποθηκευτεί ακόμη. Πάτα ξανά έξω για να κλείσει χωρίς αποθήκευση.', 'Not saved yet. Press outside again to close without saving.'); box.scrollIntoView({ block: 'nearest' });
+}
+export function closeDialog() { S.typed = false; S.open = null; shot.file = null; const d = $('#dlg'); if (d.open) d.close(); d.innerHTML = ''; }
 
 /* A photo from a phone is several MB. The browser makes it smaller before sending, and this also drops the place where it was taken. */
 export function shrink(file) {

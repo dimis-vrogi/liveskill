@@ -110,6 +110,11 @@ Every name on the company side opens `/app/person/<id>`: skills, open and finish
 - `src/ai.js` makes the calls, with the daily limits `AI_PER_PERSON_A_DAY` and `AI_TOTAL_A_DAY`.
 - **Research.** Before the AI suggests anything, `research` in `src/ai.js` lets it search the web (up to 3 searches), and the page links the pages it used. The search gets the sector, the job title and what the person wrote, without names, and nothing else from their record. This needs `ANTHROPIC_API_KEY`. Anthropic bills searches apart from the words: $10 per 1,000 in December 2026, so up to 3 cents each time. At most `AI_RESEARCH_A_DAY` answers a day do it; after that, or if a search fails, the AI answers without it and the page says so. What it finds about a sector or a skill is kept for 30 days in `lookups`, without who asked, so the same search is not paid for twice.
 
+## When nobody can confirm yet
+
+- A proof can be sent before anyone has the level. It waits, and the managers are told to enter the starting levels.
+- If nobody in the company has the level, the sender can make a link for someone outside (`src/vouch.js`, page `/v/…`). It shows that one proof, works for 14 days and one answer, and the record always says "outside the company". The database accepts such a confirmation only from the server.
+
 ## Sectors and skills of their own
 
 - The ready sectors are in `TYPES` in `public/js/content.js` and `public/js/sectors.js`. A new one also goes in the check on `companies.type`, in a migration. Three of them have an invented team to try (`DEMOS`).

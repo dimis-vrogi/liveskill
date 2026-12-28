@@ -13,7 +13,7 @@ const PASS = () => t('Κωδικός, τουλάχιστον 10 χαρακτήρ
 
 /* Google first, because it needs no new password. Shown only when it is set up on this website. */
 const google = (next, label) => document.body.dataset.google === '1' ? `<div class="stack"><a class="btn line big" href="/auth/google?lang=${S.lang}&next=${encodeURIComponent(next)}" data-out>${label || t('Συνέχεια με Google', 'Continue with Google')}</a><p class="or"><span>${t('ή', 'or')}</span></p></div>` : '';
-const door = (h, p, x) => `<li><h3>${h}</h3><p class="mut">${p}</p>${x}</li>`;
+const door = (h, p, x) => `<li><h2 class="h3">${h}</h2><p class="mut">${p}</p>${x}</li>`;
 const invited = () => `<form id="finvite" class="copy"><input type="text" id="ilink" aria-label="${t('Σύνδεσμος πρόσκλησης', 'Invitation link')}" placeholder="${t('Επικόλλησε εδώ τον σύνδεσμο', 'Paste the link here')}" autocomplete="off"><button class="btn line small">${t('Άνοιγμα', 'Open')}</button></form><p class="err" id="ge3" role="alert"></p>`;
 const trial = (side, label) => `<form method="post" action="/try" data-plain><input type="hidden" name="type" value="${demoOf(S.type)}"><input type="hidden" name="side" value="${side}"><input type="hidden" name="lang" value="${S.lang}"><button class="btn line small">${label}</button></form>`;
 

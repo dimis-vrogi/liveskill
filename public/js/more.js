@@ -4,6 +4,11 @@ import { TYPES, KINDS, nearest, tasksFor } from './content.js';
 import { LIBRARY, named } from './suggest.js';
 import { S, D, $, $$, t, L, H, esc, icon, chip, btn, flat, api, type, skills } from './core.js';
 
+/* the AI's proposal survives a reload, but only in this tab */
+const KEEP = () => `look ${D().me.member}`;
+export function keepLook(x) { S.look = x; try { x.got ? sessionStorage.setItem(KEEP(), JSON.stringify({ got: x.got, off: x.off || [], tidy: x.tidy, for: sectorNow() })) : sessionStorage.removeItem(KEEP()); } catch { /* private window */ } }
+function lookNow() { if (!S.look) { S.look = {}; try { const x = JSON.parse(sessionStorage.getItem(KEEP())); if (x?.got && x.for === sectorNow()) S.look = x; } catch { /* nothing kept */ } } return S.look; }
+export const tickLook = () => { if (S.look?.got) keepLook({ ...S.look, off: $$('#fadapt [name=of]:not(:checked)').map(x => +x.value), tidy: !!$('#otidy')?.checked }); };
 export const live = () => D().on.ai && D().co.ai;
 export const linkList = list => list?.length ? `<p class="small from-web"><b>${t('Πηγές από το web', 'Sources from the web')}:</b> ${list.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(x.title)}</a>`).join(', ')}</p>` : '';
 const noWeb = () => `<p class="small mut">${t('Χωρίς αναζήτηση στο web αυτή τη φορά.', 'Without a web search this time.')}</p>`;
@@ -23,21 +28,22 @@ export function sectorSeen(id) { const { type: k, sector } = sectorOf(id); $(`#$
 /* the proposal of the AI for the whole list, on the skill list page */
 export const sectorNow = () => D().co.sector || L(type().name);
 export function adaptBox() {
-  const x = S.look ??= {}, where = esc(sectorNow());
+  const x = lookNow(), where = esc(sectorNow());
   if (x.busy) return `<section class="mine part" aria-busy="true"><h2>${t(`Προσαρμογή της λίστας: ${where}`, `Fitting the list: ${where}`)}</h2><p class="spin" role="status">${t('Το AI ψάχνει στο web και γράφει προτάσεις. Μπορεί να πάρει ένα λεπτό.', 'The AI is searching the web and writing suggestions. This can take a minute.')}</p></section>`;
-  if (x.got) { const r = x.got; return `<section class="mine part" id="adapt"><h2>${t(`Προτάσεις του AI: ${where}`, `The AI’s suggestions: ${where}`)}</h2><p>${t('Κρατήστε όσες ταιριάζουν στη δουλειά σας. Τις αλλάζετε και μετά.', 'Keep those that fit your work. You can change them later too.')}</p><form id="fadapt" class="stack"><ul class="offer">${r.skills.map((s, i) => `<li><label><input type="checkbox" name="of" value="${i}" checked><span><b>${H(s.name)}</b>${H(s.good)}${L(s.safe) ? `<em>${H(s.safe)}</em>` : ''}</span></label></li>`).join('')}</ul>
+  if (x.got) { const r = x.got; return `<section class="mine part" id="adapt"><h2>${t(`Προτάσεις του AI: ${where}`, `The AI’s suggestions: ${where}`)}</h2><p>${t('Κρατήστε όσες ταιριάζουν στη δουλειά σας. Τις αλλάζετε και μετά.', 'Keep those that fit your work. You can change them later too.')}</p><form id="fadapt" class="stack"><ul class="offer">${r.skills.map((s, i) => `<li><label><input type="checkbox" name="of" value="${i}" ${x.off?.includes(i) ? '' : 'checked'}><span><b>${H(s.name)}</b>${H(s.good)}${L(s.safe) ? `<em>${H(s.safe)}</em>` : ''}</span></label></li>`).join('')}</ul>
     ${r.certs.length ? `<p class="small"><b>${t('Συνηθισμένα πιστοποιητικά', 'Usual certificates')}:</b> ${r.certs.map(H).join(', ')}. ${D().co.sandbox ? '' : t('Θα τα βρίσκετε έτοιμα όταν προσθέτετε πιστοποιητικό.', 'You will find them ready when you add a certificate.')}</p>` : ''}${r.links.length ? linkList(r.links) : noWeb()}
-    ${D().co.sandbox ? '' : `<label class="tick"><input type="checkbox" id="otidy"><span>${t('Αφαίρεση όσων έτοιμων δεξιοτήτων δεν έχει χρησιμοποιήσει κανείς', 'Remove the ready skills that nobody has used')}</span></label>`}
+    ${D().co.sandbox ? '' : `<label class="tick"><input type="checkbox" id="otidy" ${x.tidy ? 'checked' : ''}><span>${t('Αφαίρεση όσων έτοιμων δεξιοτήτων δεν έχει χρησιμοποιήσει κανείς', 'Remove the ready skills that nobody has used')}</span></label>`}
     <p class="small mut">${t('Τα έγραψε AI και μπορεί να κάνει λάθος. Ελέγξτε ό,τι αφορά ασφάλεια, άδειες και νόμους.', 'AI wrote these and can be wrong. Check anything about safety, licences and the law.')}</p><p class="err" id="oerr" role="alert"></p><div class="row"><button class="btn" id="ogo">${t('Προσθήκη στη λίστα', 'Add to the list')}</button>${btn(t('Όχι τώρα', 'Not now'), 'nolook', '', 'line')}</div></form></section>`; }
   if (live()) return `<section class="mine part"><h2>${t('Να ταιριάξει στον κλάδο σας;', 'Fit it to your sector?')}</h2><p>${t(`Το AI ψάχνει στο web τι χρειάζεται ο κλάδος «${where}» και προτείνει δεξιότητες και πιστοποιητικά. Εσείς διαλέγετε τι μπαίνει. Στέλνεται μόνο ο κλάδος και η λίστα σας.`, `The AI searches the web for what “${where}” needs, and suggests skills and certificates. You choose what goes in. Only the sector and your list are sent.`)}</p>${x.err ? `<p class="err" role="alert">${esc(x.err)}</p>` : ''}<div class="row" style="margin-top:12px">${btn(t('Έρευνα και προτάσεις', 'Research and suggest'), 'looksector', '', '', 'spark')}</div></section>`;
   return D().co.sector ? `<section class="mine part"><h2>${t(`Ο κλάδος σας: ${where}`, `Your sector: ${where}`)}</h2><p>${D().co.type === 'other' ? t('Ξεκινήσατε με γενικές δεξιότητες.', 'You started with general skills.') : t(`Ξεκινήσατε από την πιο κοντινή έτοιμη λίστα: ${TYPES[D().co.type].name[0]}.`, `You started from the nearest ready list: ${TYPES[D().co.type].name[1]}.`)} ${t('Προσθέστε από τις έτοιμες όλων των κλάδων ή γράψτε δικές σας.', 'Add from the ready skills of every sector, or write your own.')}</p><div class="row" style="margin-top:12px">${btn(t('Έτοιμες δεξιότητες', 'Ready skills'), 'dialog', 'data-v="library"', 'line', 'plus')}</div></section>` : '';
 }
-export async function lookSector(draw) { S.look = { busy: true }; draw(); try { S.look = { got: await api('sector/look', {}) }; } catch (e) { S.look = { err: e.message }; } draw(); }
+export async function lookSector(draw) { S.look = { busy: true }; draw(); try { keepLook({ got: await api('sector/look', {}) }); } catch (e) { S.look = { err: e.message }; } draw(); }
 export const chosen = () => { const r = S.look.got; return { skills: $$('#fadapt [name=of]:checked').map(x => r.skills[+x.value]), certs: r.certs, tidy: !!$('#otidy')?.checked }; };
 
 /* ---------- the skills ---------- */
-const missing = () => { const have = new Set(D().skills.filter(s => !s.off).flatMap(s => s.name.map(flat))); return LIBRARY.filter(x => !x.name.some(n => have.has(flat(n)))); };
+const missing = () => { const on = D().skills.filter(s => !s.off), have = new Set(on.flatMap(s => s.name.map(flat))), keys = new Set(on.map(s => s.key).filter(Boolean)); return LIBRARY.filter(x => !keys.has(x.key) && !x.name.some(n => have.has(flat(n)))); };
 export const nameList = id => `<datalist id="${id}">${[...new Set(missing().filter(x => x.type !== 'other').map(x => L(x.name)))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+const at = () => S.lang === 'en' ? 1 : 0;
 export const isOurs = name => named(name);
 
 export const MORE_DIALOGS = {
@@ -59,7 +65,7 @@ export const MORE_DIALOGS = {
 /* the fields of one skill, for a new one and for one on the list */
 export function skillFields(s) {
   const p = [0, 1].map(i => s.practice?.[i] ? L(s.practice[i]) : ''), own = i => s.id ? L(tasksFor(s.key, i + 1, { good: s.good })[0]) : '', area = (id, label, v, hint, most) => `<div><label for="${id}">${label}</label><textarea id="${id}" rows="2" maxlength="${most}" placeholder="${esc(hint)}">${esc(v)}</textarea></div>`;
-  return `<div><label for="sn">${t('Όνομα', 'Name')}</label><input type="text" id="sn" maxlength="60" autocomplete="off" value="${esc(L(s.name))}"></div>${live() ? `<div class="mine help"><p>${t('Το AI ψάχνει τη δεξιότητα στο web και συμπληρώνει τα υπόλοιπα για εσάς.', 'The AI looks the skill up on the web and fills in the rest for you.')}</p>${btn(t('Συμπλήρωση με AI', 'Fill in with AI'), 'lookskill', '', 'line small', 'spark')}<div id="sw" role="status"></div></div>` : ''}
+  return `<div><label for="sn">${t('Όνομα', 'Name')}</label><input type="text" id="sn" maxlength="60" autocomplete="off" value="${esc(L(s.name))}"></div>${s.id ? `<div><label for="sn2">${t('Όνομα στα αγγλικά', 'Name in Greek')}</label><input type="text" id="sn2" maxlength="60" autocomplete="off" value="${esc(s.name[1 - at()])}"></div>` : ''}${live() ? `<div class="mine help"><p>${t('Το AI ψάχνει τη δεξιότητα στο web και συμπληρώνει τα υπόλοιπα για εσάς.', 'The AI looks the skill up on the web and fills in the rest for you.')}</p>${btn(t('Συμπλήρωση με AI', 'Fill in with AI'), 'lookskill', '', 'line small', 'spark')}<div id="sw" role="status"></div></div>` : ''}
     <div><label for="sg">${t('Τι είναι καλή απόδειξη;', 'What is a good proof?')}</label><input type="text" id="sg" maxlength="160" autocomplete="off" value="${esc(L(s.good))}" placeholder="${t('π.χ. Συμπληρωμένο έντυπο ή φωτογραφία', 'e.g. A completed form or a photo')}"></div>${s.tech ? `<div><label for="sk">${t('Πόσοι πρέπει να το κάνουν χωρίς βοήθεια;', 'How many should work alone in it?')}</label><input type="number" id="sk" min="1" max="20" value="${s.need}"></div>` : ''}
     <details class="extra" id="sx2" ${p.some(Boolean) ? 'open' : ''}><summary>${t('Ασφάλεια και εξάσκηση', 'Safety and practice')}</summary><div class="stack">${area('sf', t('Κανόνας ασφάλειας, αν χρειάζεται', 'Safety rule, if it needs one'), s.safe ? L(s.safe) : '', '', 200)}${area('p1', t('Εξάσκηση για όποιον ξεκινά', 'Practice for a beginner'), p[0], own(0), 240)}${area('p2', t('Εξάσκηση για να το κάνει χωρίς βοήθεια', 'Practice towards working alone'), p[1], own(1), 240)}</div></details>`;
 }
@@ -73,8 +79,10 @@ export async function lookSkill(b, old) {
 }
 /* What to send: a field that still says what the AI or the list said keeps both languages, and one they wrote themselves is the same in both */
 export function skillValues(old = {}) {
-  const v = id => $('#' + id)?.value.trim() ?? '', two = (x, ...from) => from.find(p => p && L(p) === x) || [x, x], g = S.got || {}, p = [two(v('p1'), g.practice?.[0], old.practice?.[0]), two(v('p2'), g.practice?.[1], old.practice?.[1])];
-  return { name: old.id ? v('sn') : two(v('sn'), g.name), good: two(v('sg'), g.good, old.good), safe: two(v('sf'), g.safe, old.safe), practice: p.some(x => x[0]) ? p : null, ...($('#sk') ? { need: v('sk') } : {}) };
+  const v = id => $('#' + id)?.value.trim() ?? '', g = S.got || {}, both = (mine, other) => at() ? [other, mine] : [mine, other];
+  /* unchanged: keep the pair. Changed: only this language, unless both said the same or there was nothing */
+  const two = (x, found, was) => [found, was].find(p => p && L(p) === x) || (x && was && was[0] !== was[1] ? both(x, was[1 - at()]) : [x, x]), p = [two(v('p1'), g.practice?.[0], old.practice?.[0]), two(v('p2'), g.practice?.[1], old.practice?.[1])];
+  return { name: old.id ? both(v('sn'), v('sn2') || v('sn')) : two(v('sn'), g.name), good: two(v('sg'), g.good, old.good), safe: two(v('sf'), g.safe, old.safe), practice: p.some(x => x[0]) ? p : null, ...($('#sk') ? { need: v('sk') } : {}) };
 }
 export function sift(words) {
   const q = flat(words).trim(); let any = 0;

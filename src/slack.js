@@ -83,7 +83,7 @@ export function routes(db) {
       try {
         limit(`proof ${me.member}`, 60, 60);
         const r = await sendProof(db, { user: me.user, member: me.member, company: me.company, manager: false, name: me.name }, { skill: v.skill.v.selected_option?.value, level: v.level.v.selected_option?.value, note: v.note.v.value, link: meta.link || '', ref: meta.ref || 'Slack', kind: 'chat', source: 'slack', choose: true });
-        return ok({ response_action: 'update', view: say(L, [`Στάλθηκε: ${r.skill[0]}. Τη βλέπει μόνο ο συνάδελφος που θα την επιβεβαιώσει.`, `Sent: ${r.skill[1]}. Only the colleague who confirms it can see it.`][L]) });
+        return ok({ response_action: 'update', view: say(L, (r.alone ? [`Στάλθηκε: ${r.skill[0]}. Περιμένει, γιατί δεν έχει ακόμη κανείς το επίπεδο για να την επιβεβαιώσει.`, `Sent: ${r.skill[1]}. It waits, because nobody has the level to confirm it yet.`] : [`Στάλθηκε: ${r.skill[0]}. Τη βλέπει μόνο ο συνάδελφος που θα την επιβεβαιώσει.`, `Sent: ${r.skill[1]}. Only the colleague who confirms it can see it.`])[L]) });
       } catch (e) { return ok({ response_action: 'errors', errors: { level: (e.text?.[L] || ['Κάτι πήγε στραβά. Δοκίμασε ξανά.', 'Something went wrong. Try again.'][L]).slice(0, 180) } }); }
     }
     ok();                                               /* Slack wants an answer within three seconds; the window opens right after */

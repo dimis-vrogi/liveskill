@@ -132,13 +132,14 @@ export function read(w, side, text) {
 
 /* ideas for one person's next goals, best first. asked: the skills that match what they wrote */
 export function ideas(w, asked = []) {
-  const taken = new Set(w.goals.map(g => g.s)), out = [];
+  const taken = new Set(w.goals.map(g => g.s)), out = [], blank = !w.skills.some(s => s.tech && (w.mine[s.id] ?? null) !== null), known = w.skills.some(s => s.tech && Object.keys(w.can[s.id] || {}).length);      /* somebody new starts from the trade */
   for (const s of w.skills) {
-    const had = w.mine[s.id] ?? null, n = had ?? 0, i = asked.indexOf(s); if (n >= 3 || (i < 0 && (taken.has(s.id) || (had === null && s.tech)))) continue;
-    const to = Math.min(3, n + 1), have = alone(w, s).length, gap = short(w, s) && n < 2, team = [`Η ομάδα χρειάζεται ${people(s.need)[0]} και έχει ${have}.`, `The team needs ${people(s.need)[1]} and has ${have}.`];
+    const had = w.mine[s.id] ?? null, n = had ?? 0, i = asked.indexOf(s); if (n >= 3 || (i < 0 && (taken.has(s.id) || (had === null && s.tech && !blank)))) continue;
+    const to = Math.min(3, n + 1), have = alone(w, s).length, gap = known && short(w, s) && n < 2, team = [`Η ομάδα χρειάζεται ${people(s.need)[0]} και έχει ${have}.`, `The team needs ${people(s.need)[1]} and has ${have}.`];
     if (i >= 0) out.push({ s, to, w: 10 - i / 10 + (gap ? .05 : 0), why: gap ? [`Ταιριάζει με αυτό που έγραψες. ${team[0]}`, `It fits what you wrote. ${team[1]}`] : had === null ? ['Ταιριάζει με αυτό που έγραψες και θα το ξεκινήσεις από την αρχή.', 'It fits what you wrote, and you would start from the beginning.'] : ['Ταιριάζει με αυτό που έγραψες και έχεις ήδη μια βάση.', 'It fits what you wrote, and you already have a base.'] });
     else if (gap) out.push({ s, to, w: 3, why: team });
     else if (w.seen?.[s.id]) out.push({ s, to, w: 2, why: ['Η τελευταία σου απόδειξη επιβεβαιώθηκε. Είσαι σε καλό σημείο για το επόμενο.', 'Your last proof was confirmed. You are in a good place for the next one.'], seen: w.seen[s.id] });
+    else if (s.tech && had === null) out.push({ s, to, w: 1.6 - w.skills.indexOf(s) / 100, why: ['Από τις βασικές δεξιότητες του κλάδου. Καλή αρχή.', 'One of the basic skills of the trade. A good place to start.'] });
     else out.push({ s, to, w: s.tech ? 1.5 - n / 10 : 1 - n / 10, why: s.tech ? ['Το κάνεις ήδη. Μένει ένα βήμα ακόμη.', 'You already do it. One more step remains.'] : ['Βοηθά σε κάθε δουλειά, όποιο κι αν είναι το επάγγελμα.', 'It helps in every job, whatever the trade.'] });
   }
   out.sort((a, b) => b.w - a.w); if (asked.length) return out.filter(x => asked.includes(x.s)).slice(0, 3); const shared = out.find(x => !x.s.tech), pick = out.slice(0, 3);
@@ -172,7 +173,8 @@ export function suggest(w, side, text = '', months = 3) {
     out.steps = out.steps.sort((a, b) => a.days - b.days).slice(0, 5); return out;
   }
   const at = s => alone(w, s).length, risky = w.skills.filter(s => short(w, s)).sort((a, b) => at(a) - at(b)), wanted = r.leaving ? uniq([...risky, ...w.skills.filter(s => s.tech && at(s) === s.need)]) : r.skills.length || r.more.length ? r.skills.filter(s => s.tech) : risky;
-  const state = s => { const n = at(s), busy = w.goals.filter(g => g.s === s.id).length; return { have: n, need: s.need, why: [`${n ? `Χωρίς βοήθεια: ${people(n)[0]}. Χρειάζεστε ${s.need}.` : 'Δεν το κάνει κανείς χωρίς βοήθεια.'}${busy ? ` Το έχουν στόχο: ${busy}.` : ''}`, `${n ? `${people(n)[1]} ${n === 1 ? 'works' : 'work'} alone. You need ${s.need}.` : 'Nobody does it alone.'}${busy ? ` Working towards it: ${busy}.` : ''}`] }; };
+  const blank = !w.skills.some(s => s.tech && Object.keys(w.can[s.id] || {}).length);
+  const state = s => { if (blank) return { have: 0, need: s.need, why: ['Δεν έχουν μπει ακόμη επίπεδα, άρα δεν ξέρουμε ποιος την κάνει.', 'No levels are entered yet, so we don’t know who does it.'] }; const n = at(s), busy = w.goals.filter(g => g.s === s.id).length; return { have: n, need: s.need, why: [`${n ? `Χωρίς βοήθεια: ${people(n)[0]}. Χρειάζεστε ${s.need}.` : 'Δεν το κάνει κανείς χωρίς βοήθεια.'}${busy ? ` Το έχουν στόχο: ${busy}.` : ''}`, `${n ? `${people(n)[1]} ${n === 1 ? 'works' : 'work'} alone. You need ${s.need}.` : 'Nobody does it alone.'}${busy ? ` Working towards it: ${busy}.` : ''}`] }; };
   const list = wanted.slice(0, r.more.length ? 2 : 3).map(s => ({ id: s.id, ...state(s) })), news = (r.empty ? r.extra.slice(0, 1) : r.more.slice(0, 2)).map(m => fresh(m, r.empty ? ['Δουλειά του κλάδου σας που δεν είναι ακόμη στη λίστα.', 'Work in your line of business that is not on your list yet.'] : ['Ταιριάζει με αυτό που γράψατε και δεν είναι στη λίστα σας.', 'It fits what you wrote and is not on your list.']));
   out.skills = [...list, ...news]; const steps = [], gaps = wanted.filter(s => short(w, s)), goalFor = s => w.teamGoals.some(g => g.s === s.id);
   const free = r.empty || out.note;      /* they asked nothing in particular: then the open ends come first */
@@ -182,7 +184,8 @@ export function suggest(w, side, text = '', months = 3) {
   for (const m of news.slice(0, r.empty ? 0 : 1)) steps.push({ days: 7, text: [`Προσθέστε στη λίστα: ${m.name[0]}. Βάλτε και ποιος την κάνει σήμερα.`, `Add to the list: ${m.name[1]}. Enter who does it today as well.`] },
     { days: 14, text: [`Ρωτήστε ποιοι θέλουν να τη μάθουν και να τη βάλουν στόχο: ${m.name[0]}.`, `Ask who wants to learn it and set it as a goal: ${m.name[1]}.`] },
     { days: 30, text: [`Αν δεν την ξέρει κανείς, κλείστε μία ημέρα με κάποιον έμπειρο απ’ έξω: ${m.name[0]}.`, `If nobody knows it, book a day with someone experienced from outside: ${m.name[1]}.`] });
-  for (const s of gaps.slice(0, 2)) {
+  if (blank) steps.push({ days: 3, text: ['Βάλτε στη σελίδα «Ομάδα» ποιος κάνει τι σήμερα. Τότε φαίνονται τα πραγματικά κενά.', 'Enter who does what today on the Team page. Then the real gaps show.'] });
+  for (const s of blank ? [] : gaps.slice(0, 2)) {
     if (!goalFor(s)) steps.push({ days: 10, skill: s.id, goal: 1, text: [`Βάλτε ομαδικό στόχο: ${people(s.need)[0]} χωρίς βοήθεια.`, `Set a team goal: ${people(s.need)[1]} working alone.`] });
     steps.push(at(s) ? { days: 21, skill: s.id, text: ['Στην επόμενη τέτοια δουλειά να πάει και δεύτερο άτομο, για να τη μάθει.', 'Send a second person along to the next such job, to learn it.'] } : { days: 30, skill: s.id, text: ['Φέρτε κάποιον έμπειρο απ’ έξω για μία ημέρα, να το δείξει σε δύο άτομα.', 'Bring in someone experienced for a day, to show two people how it is done.'] });
   }

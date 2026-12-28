@@ -116,7 +116,7 @@ export function routes(db) {
     try {
       limit(`proof ${me.member}`, 60, 60);
       const r = await sendProof(db, w, { skill: d.skill, level: d.level, note: d.note || msg, link: /^https:\/\/teams\.(microsoft|cloud\.microsoft)/.test(m.linkToMessage || '') ? m.linkToMessage : '', ref: 'Microsoft Teams', kind: 'chat', source: 'teams', choose: true });
-      sendJson(c.req, c.res, message([`Στάλθηκε: ${r.skill[0]}. Τη βλέπει μόνο ο συνάδελφος που θα την επιβεβαιώσει.`, `Sent: ${r.skill[1]}. Only the colleague who confirms it can see it.`][L]));
+      sendJson(c.req, c.res, message((r.alone ? [`Στάλθηκε: ${r.skill[0]}. Περιμένει, γιατί δεν έχει ακόμη κανείς το επίπεδο για να την επιβεβαιώσει.`, `Sent: ${r.skill[1]}. It waits, because nobody has the level to confirm it yet.`] : [`Στάλθηκε: ${r.skill[0]}. Τη βλέπει μόνο ο συνάδελφος που θα την επιβεβαιώσει.`, `Sent: ${r.skill[1]}. Only the colleague who confirms it can see it.`])[L]));
     } catch (e) { sendJson(c.req, c.res, show(form(L, skills, d.note || msg, e.text?.[L] || ['Κάτι πήγε στραβά. Δοκίμασε ξανά.', 'Something went wrong. Try again.'][L]))); }
   });
 }

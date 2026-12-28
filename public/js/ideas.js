@@ -4,7 +4,7 @@
 import { COURSES } from './content.js';
 import { suggest, world, hows, named, WANTS } from './suggest.js';
 import { linkList } from './more.js';
-import { S, D, $, t, L, H, esc, icon, many, plus, iso, gap, date, me, mine, skill, lvl, openGoals, own, track, only, chip, head, btn, dot, flat, api } from './core.js';
+import { S, D, $, t, L, H, esc, icon, many, plus, iso, gap, date, me, mine, skill, lvl, openGoals, own, track, only, chip, head, btn, dot, flat, api, fresh } from './core.js';
 
 const st = side => (S.sug ??= {})[side] ??= {};
 const live = () => D().on.ai && D().co.ai && !me().gone, may = side => live() && (side === 'co' || me().aiOk || D().co.sandbox);
@@ -30,7 +30,7 @@ export async function askNow(side, draw) {
 function field(side, small) {
   const x = st(side), co = side === 'co', ai = may(side), list = (WANTS[D().co.type]?.[side] || []).filter(a => a.say), label = co ? t('Τι έρχεται ή τι σας απασχολεί;', 'What is coming up, or on your mind?') : t('Τι θέλεις να πετύχεις;', 'What do you want to achieve?');
   const go = `<button class="btn" id="wgo" ${x.busy ? 'disabled' : ''}>${icon('spark')}${x.busy ? t('Σκέφτομαι…', 'Thinking…') : ai ? t('Προτάσεις από AI', 'Suggest with AI') : co ? t('Δείτε προτάσεις', 'Get suggestions') : t('Δες προτάσεις', 'Get suggestions')}</button>`;
-  const hint = co ? t('π.χ. Σε δύο μήνες αναλαμβάνουμε δύο έργα μαζί', 'e.g. In two months we take on two projects at once') : t('π.χ. Θέλω να αναλάβω μεγαλύτερα έργα', 'e.g. I want to take on bigger projects');
+  const eg = list[0]?.say || ['Θέλω να αναλάβω περισσότερες ευθύνες', 'I want to take on more responsibility'], hint = t(`π.χ. ${eg[0]}`, `e.g. ${eg[1]}`);
   if (small) return `<form class="wish" id="fideas" data-side="${side}"><label for="wt">${label}</label><div><input type="text" id="wt" maxlength="300" autocomplete="off" placeholder="${hint}" value="${esc(x.text || '')}">${go}</div></form>`;
   return `<section class="field askfield"><form class="stack" id="fideas" data-side="${side}"><div><label for="wt" class="big">${label}</label><textarea id="wt" rows="2" maxlength="300" placeholder="${hint}">${esc(x.text || '')}</textarea></div>
     <div class="quick" role="group" aria-label="${t('Έτοιμα παραδείγματα', 'Ready examples')}">${list.map((a, i) => `<button type="button" data-do="want" data-i="${i}" ${x.busy ? 'disabled' : ''}>${H(a.say)}</button>`).join('')}</div>
@@ -49,7 +49,7 @@ function skillRow(x, i, side, months, brief) {
   }
   if (co) {
     const have = Object.values(D().can[s.id] || {}).filter(n => n >= 2).length, g = D().teamGoals.find(g => g.s === s.id && !g.reached), ok = have >= s.need;
-    return what(label(H(s.name), chip(ok ? '' : 'bad', `${have}/${s.need}`)), g ? chip('plain', t(`Ομαδικός στόχος έως ${date(g.due)}`, `Team goal by ${date(g.due)}`)) : btn(t('Ομαδικός στόχος', 'Team goal'), 'dialog', `data-v="teamgoal" data-s="${s.id}" data-days="${months * 30}"`, ok ? 'line small' : 'small'));
+    return what(label(H(s.name), fresh() ? chip('plain', t('Χωρίς επίπεδα', 'No levels yet')) : chip(ok ? '' : 'bad', `${have}/${s.need}`)), g ? chip('plain', t(`Ομαδικός στόχος έως ${date(g.due)}`, `Team goal by ${date(g.due)}`)) : btn(t('Ομαδικός στόχος', 'Team goal'), 'dialog', `data-v="teamgoal" data-s="${s.id}" data-days="${months * 30}"`, ok ? 'line small' : 'small'));
   }
   const n = lvl(mine(), s.id) ?? 0, g = openGoals(mine()).find(g => g.s === s.id);
   return what([H(s.name), `<div class="row small">${track(n, x.to)}<span>${n} → ${x.to}, ${esc(own(x.to))}</span></div>`], g ? chip('plain', t(`Στόχος έως ${date(g.due)}`, `Goal by ${date(g.due)}`)) : btn(t('Τον διαλέγω', 'Pick it'), 'dialog', `data-v="goal" data-s="${s.id}" data-n="${x.to}" data-days="${months * 30}" data-how="1"`, 'small'));

@@ -50,7 +50,9 @@ export const person = id => S.D.people.find(p => p.id === id) || { id, name: '�
 export const lvl = (p, s) => S.D.lev[p]?.[s] ?? null;
 export const able = s => Object.entries(S.D.can[s] || {}).filter(([, n]) => n >= 2).map(([id]) => person(id));
 export const masters = (s, n, not) => Object.entries(S.D.can[s] || {}).filter(([id, k]) => id !== not && k >= n).sort((a, b) => b[1] - a[1]).map(([id]) => person(id));
-export const risks = () => skills().filter(s => s.tech && able(s.id).length < s.need);
+/* a company where nobody has entered who does what yet: it has no gaps to show, only nothing known */
+export const fresh = () => !skills().some(s => s.tech && Object.keys(S.D.can[s.id] || {}).length);
+export const risks = () => fresh() ? [] : skills().filter(s => s.tech && able(s.id).length < s.need);
 export const own = n => S.lang === 'el' && LEVELS[n][2] ? LEVELS[n][2] : L(LEVELS[n]);          /* on the employee's own pages: Το διδάσκεις */
 export const goalState = g => g.reached ? 'done' : gap(g.due) < 0 ? 'late' : 'on';
 export const goalsOf = p => S.D.goals.filter(g => g.who === p && !skill(g.s).off);
