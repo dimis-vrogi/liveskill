@@ -120,6 +120,7 @@ Photos and PDFs are kept in the database. A company may use `FILES_MB_PER_COMPAN
 
 ## When nobody can confirm yet
 
+- Every ready skill has its own names for levels 1, 2 and 3 (`public/js/levelnames.js`), and the employer can write others (`skills.levels`). The meaning never changes: with help, without help, can teach it. A skill of their own starts from Beginner, Skilled, Expert.
 - A proof can be sent before anyone has the level. It waits, and the managers are told to enter the starting levels.
 - If nobody in the company has the level, the sender can make a link for someone outside (`src/vouch.js`, page `/v/…`). It shows that one proof, works for 14 days and one answer, and the record always says "outside the company". The database accepts such a confirmation only from the server.
 

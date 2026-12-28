@@ -6,7 +6,7 @@ import { on, Oops, body, send, sendJson, redirect, signIn, site, limit, json } f
 import { manager, who, note } from './company.js';
 import { newToken, readToken, useToken } from './auth.js';
 import { sendProof } from './work.js';
-import { LEVELS } from '../public/js/content.js';
+import { LEVELS, MEANS } from '../public/js/content.js';
 
 const SCOPES = 'commands,chat:write,users:read,users:read.email';
 async function api(method, token, data) {
@@ -25,7 +25,7 @@ export async function sendSlack(db, row) {
 /* Which member is this Slack or Teams person? */
 export const linked = (q, kind, team, user) => q.one(`SELECT m.id AS member, m.name, m.title, m.manager, m.company_id AS company, m.user_id AS user, u.lang FROM ext_users e JOIN members m ON m.id = e.member_id JOIN users u ON u.id = m.user_id WHERE e.kind = $1 AND e.ext_team = $2 AND e.ext_user = $3 AND m.left_at IS NULL`, [kind, team, user]);
 
-const P = t => ({ type: 'plain_text', text: t }), LV = (n, L) => `${n}. ${LEVELS[n][L]}`;
+const P = t => ({ type: 'plain_text', text: t }), LV = (n, L) => `${n}. ${LEVELS[n][L]}: ${MEANS[n][L]}`;
 function form(L, skills, msg, meta) {
   return { type: 'modal', callback_id: 'proof', private_metadata: JSON.stringify(meta), title: P('LiveSkill'), submit: P(['Στείλε', 'Send'][L]), close: P(['Άκυρο', 'Cancel'][L]), blocks: [
     { type: 'input', block_id: 'skill', label: P(['Για ποια δεξιότητα;', 'For which skill?'][L]), element: { type: 'static_select', action_id: 'v', options: skills.slice(0, 100).map(s => ({ text: P((L ? s.name_en : s.name_el).slice(0, 74)), value: s.id })) } },

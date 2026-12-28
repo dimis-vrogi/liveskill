@@ -2,7 +2,8 @@
    Nothing that the AI proposes is saved before the manager has seen it. */
 import { TYPES, KINDS, nearest, tasksFor } from './content.js';
 import { LIBRARY, named } from './suggest.js';
-import { S, D, $, $$, t, L, H, esc, icon, chip, btn, flat, api, type, skills } from './core.js';
+import { S, D, $, $$, t, L, H, esc, icon, chip, btn, flat, api, type, skills, means } from './core.js';
+import { readyNames } from './levelnames.js';
 
 /* the AI's proposal survives a reload, but only in this tab */
 const KEEP = () => `look ${D().me.member}`;
@@ -68,13 +69,14 @@ export function skillFields(s) {
   const p = [0, 1].map(i => s.practice?.[i] ? L(s.practice[i]) : ''), own = i => s.id ? L(tasksFor(s.key, i + 1, { good: s.good })[0]) : '', area = (id, label, v, hint, most) => `<div><label for="${id}">${label}</label><textarea id="${id}" rows="2" maxlength="${most}" placeholder="${esc(hint)}">${esc(v)}</textarea></div>`;
   return `<div><label for="sn">${t('Όνομα', 'Name')}</label><input type="text" id="sn" maxlength="60" autocomplete="off" value="${esc(L(s.name))}"></div>${s.id ? `<div><label for="sn2">${t('Όνομα στα αγγλικά', 'Name in Greek')}</label><input type="text" id="sn2" maxlength="60" autocomplete="off" value="${esc(s.name[1 - at()])}"></div>` : ''}${live() ? `<div class="mine help"><p>${t('Το AI ψάχνει τη δεξιότητα στο web και συμπληρώνει τα υπόλοιπα για εσάς.', 'The AI looks the skill up on the web and fills in the rest for you.')}</p>${btn(t('Συμπλήρωση με AI', 'Fill in with AI'), 'lookskill', '', 'line small', 'spark')}<div id="sw" role="status"></div></div>` : ''}
     <div><label for="sg">${t('Τι είναι καλή απόδειξη;', 'What is a good proof?')}</label><input type="text" id="sg" maxlength="160" autocomplete="off" value="${esc(L(s.good))}" placeholder="${t('π.χ. Συμπληρωμένο έντυπο ή φωτογραφία', 'e.g. A completed form or a photo')}"></div>${s.tech ? `<div><label for="sk">${t('Πόσοι πρέπει να το κάνουν χωρίς βοήθεια;', 'How many should work alone in it?')}</label><input type="number" id="sk" min="1" max="20" value="${s.need}"></div>` : ''}
+    <fieldset class="lnames"><legend>${t('Πώς λέγονται τα επίπεδα;', 'What are the levels called?')}</legend>${[1, 2, 3].map(n => `<div><label for="l${n}">${n}, ${esc(means(n))}</label><input type="text" id="l${n}" maxlength="40" autocomplete="off" value="${esc(L(s.levels?.[n - 1] || readyNames(s.key)[n - 1]))}" placeholder="${esc(L(readyNames(s.key)[n - 1]))}"></div>`).join('')}<p class="hint">${t('Το νόημα κάθε επιπέδου μένει ίδιο. Αν σβήσετε ένα όνομα, επιστρέφει το έτοιμο.', 'What each level means stays the same. If you clear a name, the ready one comes back.')}</p></fieldset>
     <details class="extra" id="sx2" ${p.some(Boolean) ? 'open' : ''}><summary>${t('Ασφάλεια και εξάσκηση', 'Safety and practice')}</summary><div class="stack">${area('sf', t('Κανόνας ασφάλειας, αν χρειάζεται', 'Safety rule, if it needs one'), s.safe ? L(s.safe) : '', '', 200)}${area('p1', t('Εξάσκηση για όποιον ξεκινά', 'Practice for a beginner'), p[0], own(0), 240)}${area('p2', t('Εξάσκηση για να το κάνει χωρίς βοήθεια', 'Practice towards working alone'), p[1], own(1), 240)}</div></details>`;
 }
 export async function lookSkill(b, old) {
   const box = $('#sw'), name = $('#sn').value.trim(); b.disabled = true; box.innerHTML = `<p class="spin">${t('Ψάχνω στο web…', 'Searching the web…')}</p>`;
   try {
     const r = await api('skills/look', { name }); if (!$('#sn')) return; S.got = r;
-    if (!old) $('#sn').value = L(r.name); $('#sg').value = L(r.good); $('#sf').value = L(r.safe); if (r.practice) { $('#p1').value = L(r.practice[0]); $('#p2').value = L(r.practice[1]); } $('#sx2').open = true;
+    if (!old) $('#sn').value = L(r.name); $('#sg').value = L(r.good); $('#sf').value = L(r.safe); if (r.levels) [1, 2, 3].forEach(n => { $(`#l${n}`).value = L(r.levels[n - 1]); }); if (r.practice) { $('#p1').value = L(r.practice[0]); $('#p2').value = L(r.practice[1]); } $('#sx2').open = true;
     box.innerHTML = `<p>${t('Συμπληρώθηκε. Διαβάστε το πριν το αποθηκεύσετε, γιατί το AI μπορεί να κάνει λάθος.', 'Filled in. Read it before you save, because the AI can be wrong.')}</p>${r.links.length ? linkList(r.links) : noWeb()}`;
   } catch (e) { if ($('#sw')) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; } finally { b.disabled = false; }
 }
@@ -83,7 +85,7 @@ export function skillValues(old = {}) {
   const v = id => $('#' + id)?.value.trim() ?? '', g = S.got || {}, both = (mine, other) => at() ? [other, mine] : [mine, other];
   /* unchanged: keep the pair. Changed: only this language, unless both said the same or there was nothing */
   const two = (x, found, was) => [found, was].find(p => p && L(p) === x) || (x && was && was[0] !== was[1] ? both(x, was[1 - at()]) : [x, x]), p = [two(v('p1'), g.practice?.[0], old.practice?.[0]), two(v('p2'), g.practice?.[1], old.practice?.[1])];
-  return { name: old.id ? both(v('sn'), v('sn2') || v('sn')) : two(v('sn'), g.name), good: two(v('sg'), g.good, old.good), safe: two(v('sf'), g.safe, old.safe), practice: p.some(x => x[0]) ? p : null, ...($('#sk') ? { need: v('sk') } : {}) };
+  return { name: old.id ? both(v('sn'), v('sn2') || v('sn')) : two(v('sn'), g.name), good: two(v('sg'), g.good, old.good), safe: two(v('sf'), g.safe, old.safe), practice: p.some(x => x[0]) ? p : null, levels: [1, 2, 3].map(n => { const x = v(`l${n}`), ready = readyNames(old.key)[n - 1]; return !x || x === L(ready) ? ['', ''] : g.levels?.[n - 1] || old.levels?.[n - 1] ? two(x, g.levels?.[n - 1], old.levels?.[n - 1]) : both(x, ready[1 - at()]); }), ...($('#sk') ? { need: v('sk') } : {}) };
 }
 export function sift(words) {
   const q = flat(words).trim(); let any = 0;

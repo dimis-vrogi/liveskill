@@ -52,7 +52,7 @@ function skillRow(x, i, side, months, brief) {
     return what(label(H(s.name), fresh() ? chip('plain', t('Χωρίς επίπεδα', 'No levels yet')) : chip(ok ? '' : 'bad', `${have}/${s.need}`)), g ? chip('plain', t(`Ομαδικός στόχος έως ${date(g.due)}`, `Team goal by ${date(g.due)}`)) : btn(t('Ομαδικός στόχος', 'Team goal'), 'dialog', `data-v="teamgoal" data-s="${s.id}" data-days="${months * 30}"`, ok ? 'line small' : 'small'));
   }
   const n = lvl(mine(), s.id) ?? 0, g = openGoals(mine()).find(g => g.s === s.id);
-  return what([H(s.name), `<div class="row small">${track(n, x.to)}<span>${n} → ${x.to}, ${esc(own(x.to))}</span></div>`], g ? chip('plain', t(`Στόχος έως ${date(g.due)}`, `Goal by ${date(g.due)}`)) : btn(t('Τον διαλέγω', 'Pick it'), 'dialog', `data-v="goal" data-s="${s.id}" data-n="${x.to}" data-days="${months * 30}" data-how="1"`, 'small'));
+  return what([H(s.name), `<div class="row small">${track(n, x.to)}<span>${n} → ${x.to}, ${esc(own(x.to, s))}</span></div>`], g ? chip('plain', t(`Στόχος έως ${date(g.due)}`, `Goal by ${date(g.due)}`)) : btn(t('Τον διαλέγω', 'Pick it'), 'dialog', `data-v="goal" data-s="${s.id}" data-n="${x.to}" data-days="${months * 30}" data-how="1"`, 'small'));
 }
 
 /* ---------- the steps ---------- */

@@ -5,7 +5,9 @@
 import { SECTORS } from './sectors.js';
 import { flat } from './words.js';
 
-export const LEVELS = [['Όχι ακόμα', 'Not yet'], ['Με βοήθεια', 'With help'], ['Χωρίς βοήθεια', 'Works alone'], ['Το διδάσκει', 'Can teach it', 'Το διδάσκεις']];
+export const LEVELS = [['Χωρίς εμπειρία', 'No experience'], ['Αρχάριος', 'Beginner'], ['Ικανός', 'Skilled'], ['Ειδικός', 'Expert']];
+/* what a level means, whatever it is called on a skill (see levelnames.js) */
+export const MEANS = [['δεν το έχει κάνει ακόμα', 'not done yet', 'δεν το έχεις κάνει ακόμα'], ['με βοήθεια', 'with help'], ['χωρίς βοήθεια', 'works alone'], ['το διδάσκει', 'can teach it', 'το διδάσκεις']];
 
 /* The six skills that every kind of company shares */
 export const SHARED = [

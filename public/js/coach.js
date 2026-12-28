@@ -1,6 +1,6 @@
 /* The coach. The ready questions are answered here, by rules, from the person's own record. No AI is needed for them.
    The person's own questions go to the server, and only if the person agreed. */
-import { LEVELS, COURSES } from './content.js';
+import { COURSES } from './content.js';
 import { $, S, D, t, L, H, esc, date, me, mine, skills, skill, lvl, masters, others, own, mainGoal, proofsOf, left, only, head, btn, first, call, dot, api } from './core.js';
 import { weekTask } from './me.js';
 
@@ -43,14 +43,14 @@ export function answer(what, which) {
     const q = t('Τι θέλει το επόμενο επίπεδο;', 'What does the next level take?');
     if (n === 3) return { q, a: t(`Στη δεξιότητα «${L(s.name)}» είσαι ήδη στο 3. Μπορείς να επιβεβαιώνεις άλλους και να τους δείχνεις τη δουλειά.`, `You are already at 3 in “${L(s.name)}”. You can confirm others and show them the job.`) };
     const m = masters(s.id, up, id).slice(0, 4).map(p => p.name), good = L(s.good);
-    return { q, a: [t(`Στη δεξιότητα «${L(s.name)}» είσαι στο ${n}. Για το ${up}, «${own(up)}», θέλεις μία απόδειξη που να το δείχνει.`, `In “${L(s.name)}” you are at ${n}. For ${up}, “${L(LEVELS[up])}”, you need one proof that shows it.`), good && t(`Καλή απόδειξη: ${good}.`, `Good proof: ${good}.`),
+    return { q, a: [t(`Στη δεξιότητα «${L(s.name)}» είσαι στο ${n}. Για το ${up}, «${own(up, s)}», θέλεις μία απόδειξη που να το δείχνει.`, `In “${L(s.name)}” you are at ${n}. For ${up}, “${own(up, s)}”, you need one proof that shows it.`), good && t(`Καλή απόδειξη: ${good}.`, `Good proof: ${good}.`),
       m.length ? dot(t(`Μπορεί να την επιβεβαιώσει: ${list(m, 'ή')}`, `Who can confirm it: ${list(m, 'or')}`)) : others(s.id, up) > 0 ? t('Στείλ’ τη και θα πάει σε έναν συνάδελφο που το κάνει ήδη.', 'Send it and it goes to a colleague who already does it.') : t('Στην ομάδα δεν έχει ακόμη κανείς αυτό το επίπεδο, άρα χρειάζεται πρώτα κάποιος έμπειρος απ’ έξω.', 'Nobody in the team has that level yet, so you first need someone experienced from outside.')].filter(Boolean).join('\n\n') };
   }
   if (what === 'comments') return { q: t('Πώς ζητάω σχόλια;', 'How do I ask for feedback?'), a: t('Ρώτα αμέσως μετά τη δουλειά και ζήτα ένα πράγμα: «Τι θα άλλαζες σε αυτό;»\n\nΓράψε την απάντηση στην επόμενη απόδειξή σου, ώστε να φαίνεται ότι την ακολούθησες.', 'Ask right after the job and ask for one thing: “What would you change here?”\n\nWrite the answer in your next proof, so it shows that you followed it.') };
   const none = t('Δεν έχεις ακόμη επιβεβαιωμένη δεξιότητα από το επίπεδο 2 και πάνω. Στείλε πρώτα μία απόδειξη.', 'You don’t have a confirmed skill at level 2 or above yet. Send one proof first.');
   const goal = mainGoal(id), can = k => best(k.id).n === 3 ? t('δουλεύω χωρίς βοήθεια και μπορώ να το διδάξω', 'I work independently and can teach it') : t('δουλεύω χωρίς βοήθεια', 'I work independently'), by = p => `${p.byName}${p.byTitle ? `, ${p.byTitle}` : ''}, ${date(p.seen, 1)}`;
   if (what === 'cv') return { q: t('Κείμενο για βιογραφικό', 'Text for my CV'), copy: proven.length, a: !proven.length ? none : `${me().title ? `${me().title}\n\n` : ''}${proven.map(k => t(`• ${L(k.name)}: ${can(k)}. Επιβεβαίωση: ${by(best(k.id))}`, `• ${L(k.name)}: ${can(k)}. Confirmed by ${by(best(k.id))}`)).join('\n')}${f.certs.length ? `\n\n${f.certs.map(c => `• ${c.name}${c.expires ? `, ${t('ισχύει έως', 'valid until')} ${date(c.expires, 1)}` : ''}`).join('\n')}` : ''}` };
-  if (what === 'linkedin') return { q: t('Κείμενο για LinkedIn', 'Text for LinkedIn'), copy: proven.length, a: !proven.length ? none : t(`Μαζεύω αποδείξεις από τη δουλειά μου και τις επιβεβαιώνουν έμπειροι συνάδελφοι.\n\nΕπιβεβαιωμένες ως τώρα: ${proven.map(k => L(k.name)).join(', ')}.${goal ? `\n\nΕπόμενος στόχος: ${L(skill(goal.s).name)}, στο επίπεδο «${own(goal.n)}».` : ''}`, `I collect proof from my work, and experienced colleagues confirm it.\n\nConfirmed so far: ${proven.map(k => L(k.name)).join(', ')}.${goal ? `\n\nNext goal: ${L(skill(goal.s).name)}, at the level “${L(LEVELS[goal.n])}”.` : ''}`) };
+  if (what === 'linkedin') return { q: t('Κείμενο για LinkedIn', 'Text for LinkedIn'), copy: proven.length, a: !proven.length ? none : t(`Μαζεύω αποδείξεις από τη δουλειά μου και τις επιβεβαιώνουν έμπειροι συνάδελφοι.\n\nΕπιβεβαιωμένες ως τώρα: ${proven.map(k => L(k.name)).join(', ')}.${goal ? `\n\nΕπόμενος στόχος: ${L(skill(goal.s).name)}, στο επίπεδο «${own(goal.n, goal.s)}».` : ''}`, `I collect proof from my work, and experienced colleagues confirm it.\n\nConfirmed so far: ${proven.map(k => L(k.name)).join(', ')}.${goal ? `\n\nNext goal: ${L(skill(goal.s).name)}, at the level “${own(goal.n, goal.s)}”.` : ''}`) };
 }
 export function say(m) { S.thread.push(m); S.thread = S.thread.slice(-40); showThread(); $('#thread')?.lastElementChild?.scrollIntoView({ block: 'nearest' }); }
 export async function askLive(q, data, copy) {

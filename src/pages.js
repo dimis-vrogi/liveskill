@@ -2,7 +2,8 @@
 import { cfg } from './config.js';
 import { on, send, redirect, site, body, limit, address, sendFile } from './http.js';
 import { esc, icon, drawing } from '../public/js/art.js';
-import { TYPES, KINDS, LEVELS, DEMOS, demoOf } from '../public/js/content.js';
+import { TYPES, KINDS, LEVELS, MEANS, DEMOS, demoOf } from '../public/js/content.js';
+import { levelNames } from '../public/js/levelnames.js';
 import { SAMPLE, PEOPLE, startOf } from './sample.js';
 import { openSession } from './auth.js';
 import { createSandbox } from './sandbox.js';
@@ -37,14 +38,14 @@ function home(L, me, base) {
   const signup = `/signup?lang=${t('el', 'en')}`;
   const types = ['pm', 'con'].map(k => { const T = TYPES[k]; return `<div><h3>${H(T.name)}</h3><p class="mut">${T.skills.slice(0, 6).map(s => H(s.name)).join(', ')}.</p>${trial(k, 'co', t('Ανοίξτε αυτή την ομάδα', 'Open this team'), 'btn')}</div>`; }).join('');
   /* one proof from start to end. The same people and the same proof are waiting in the trial */
-  const sent = SAMPLE.pm.proofs.find(x => x.who === 'anna' && x.s === 'p6'), safety = TYPES.pm.skills.find(x => x.id === 'p6'), lv = (n, c = '') => `<span class="lvl v${n} ${c}">${n}</span>`;
+  const sent = SAMPLE.pm.proofs.find(x => x.who === 'anna' && x.s === 'p6'), safety = TYPES.pm.skills.find(x => x.id === 'p6'), names = levelNames({ key: 'p6' }), lv = (n, c = '') => `<span class="lvl v${n} ${c}">${n}</span>`;
   const story = [
     [t('Η Άννα στέλνει μια απόδειξη', 'Anna sends a proof'), t('Μια φωτογραφία και μία γραμμή, από το κινητό της.', 'A photo and one line, from her phone.'),
       `<div class="card2 pad0">${drawing({ k: 'photo', s: 'p4', two: 1 })}<div><b>${H(safety.name)}</b><p>${H(sent.note)}</p></div></div>`],
     [t('Ο Πέτρος την επιβεβαιώνει', 'Petros confirms it'), t('Κάνει ήδη αυτή τη δουλειά, στο ίδιο επίπεδο ή πάνω.', 'He already does this work, at that level or above.'),
       `<div class="card2"><div class="say"><span class="face" aria-hidden="true">${t('Π', 'P')}</span><p><b>${H(PEOPLE.find(p => p.id === 'petros').n)}</b> ${lv(3)}<br>${t('«Σωστός έλεγχος, βρήκες και τη χαλαρή αγκύρωση.»', '“Right check, and you found the loose anchor.”')}</p></div><span class="okay">${yes}${t('Το επιβεβαίωσε', 'Confirmed')}</span></div>`],
-    [t('Το επίπεδό της ανεβαίνει', 'Her level goes up'), t('Από «με βοήθεια» σε «χωρίς βοήθεια».', 'From “with help” to “works alone”.'),
-      `<div class="card2"><ol class="stairs">${[1, 2, 3].map(i => `<li class="${i < 3 ? 'on' : 'to'} ${i === 2 ? 'new' : ''}" style="--h:${[0, 46, 72, 96][i]}%;--c:${['', '#c9ecf5', '#5fd0ea', 'transparent'][i]}"><b>${i}</b><span>${H(LEVELS[i])}</span></li>`).join('')}</ol></div>`],
+    [t('Το επίπεδό της ανεβαίνει', 'Her level goes up'), t(`Από «${names[1][0]}» σε «${names[2][0]}».`, `From “${names[1][1]}” to “${names[2][1]}”.`),
+      `<div class="card2"><ol class="stairs">${[1, 2, 3].map(i => `<li class="${i < 3 ? 'on' : 'to'} ${i === 2 ? 'new' : ''}" style="--h:${[0, 46, 72, 96][i]}%;--c:${['', '#c9ecf5', '#5fd0ea', 'transparent'][i]}"><b>${i}</b><span>${H(MEANS[i])}</span></li>`).join('')}</ol></div>`],
     [t('Εσείς βλέπετε ότι το κενό έκλεισε', 'You see that the gap is closed'), t('Αν λείψει ο Πέτρος, η δουλειά δεν σταματά.', 'If Petros is away, the work doesn’t stop.'),
       `<div class="card2"><table class="gap2"><thead><tr><td></td><th scope="col">${t('Πριν', 'Before')}</th><th scope="col">${t('Μετά', 'After')}</th></tr></thead><tbody>${[[H(PEOPLE.find(p => p.id === 'petros').n), 3, 3], [H(PEOPLE.find(p => p.id === 'anna').n), 1, 2], [H(PEOPLE.find(p => p.id === 'nikos').n), 1, 1]].map(([n, x, y]) => `<tr><th scope="row">${n}</th><td>${lv(x)}</td><td>${lv(y, x !== y ? 'new' : '')}</td></tr>`).join('')}<tr class="sum"><th scope="row">${t('Χωρίς βοήθεια', 'Work alone')}</th><td><span class="cnt bad">1/2</span></td><td><span class="cnt">2/2</span></td></tr></tbody></table></div>`],
   ];
@@ -87,9 +88,9 @@ function home(L, me, base) {
 
 /* ---------- a badge ---------- */
 function badge(L, b, base) {
-  const t = (x, y) => [x, y][L], skill = L ? b.skill_en : b.skill_el, d = new Date(b.confirmed_on + 'T12:00:00Z').toLocaleDateString(t('el-GR', 'en-GB'), { day: 'numeric', month: 'long', year: 'numeric' }), title = `${b.person}: ${skill}`, about = t(`Επίπεδο ${b.level}, «${LEVELS[b.level][0]}». Επιβεβαιώθηκε με απόδειξη από τη δουλειά στις ${d}.`, `Level ${b.level}, “${LEVELS[b.level][1]}”. Confirmed with proof from work on ${d}.`);
+  const t = (x, y) => [x, y][L], skill = L ? b.skill_en : b.skill_el, d = new Date(b.confirmed_on + 'T12:00:00Z').toLocaleDateString(t('el-GR', 'en-GB'), { day: 'numeric', month: 'long', year: 'numeric' }), title = `${b.person}: ${skill}`, called = levelNames({ key: b.key, levels: b.levels })[b.level], about = t(`Επίπεδο ${b.level}, «${called[0]}». Επιβεβαιώθηκε με απόδειξη από τη δουλειά στις ${d}.`, `Level ${b.level}, “${called[1]}”. Confirmed with proof from work on ${d}.`);
   return head({ L, title: `${title}, LiveSkill`, about, url: `${base}/b/${b.token}`, image: `${base}/img/share-${t('el', 'en')}.png`, extra: '<meta name="robots" content="noindex">' }) + `<body data-side="home">${bar(L, null, `/b/${b.token}?lang=${t('en', 'el')}`)}<main style="padding:0 16px">${b.sandbox ? `<p class="bar-note" style="max-width:520px;margin:24px auto 0">${t('Δείγμα από τη δοκιμή. Το πρόσωπο και η επιβεβαίωση είναι φανταστικά.', 'A sample from the trial. The person and the confirmation are invented.')}</p>` : ''}<article class="badge"><span class="big">${b.level}</span><div><h1>${esc(skill)}</h1><p style="margin-top:8px;font-size:20px;color:#fff">${esc(b.person)}</p></div>
-  <dl><div><dt>${t('Επίπεδο', 'Level')}</dt><dd>${b.level}, ${esc(LEVELS[b.level][L])}</dd></div><div><dt>${t('Επιβεβαιώθηκε', 'Confirmed')}</dt><dd>${d}</dd></div>${b.company ? `<div><dt>${t('Εταιρεία', 'Company')}</dt><dd>${esc(b.company)}</dd></div>` : ''}</dl>
+  <dl><div><dt>${t('Επίπεδο', 'Level')}</dt><dd>${b.level}, ${esc(called[L])} (${esc(MEANS[b.level][L])})</dd></div><div><dt>${t('Επιβεβαιώθηκε', 'Confirmed')}</dt><dd>${d}</dd></div>${b.company ? `<div><dt>${t('Εταιρεία', 'Company')}</dt><dd>${esc(b.company)}</dd></div>` : ''}</dl>
   <p>${b.outside ? t('Την απόδειξη την επιβεβαίωσε ένα άτομο εκτός εταιρείας, που δήλωσε ότι ξέρει αυτή τη δουλειά.', 'The proof was confirmed by someone outside the company, who stated that they know this work.') : t('Την απόδειξη την έλεγξε ένας συνάδελφος που είχε ήδη τουλάχιστον αυτό το επίπεδο.', 'The proof was checked by a colleague who already had at least this level.')} ${t('Το σήμα δείχνει την εμπειρία στη δουλειά και δεν αντικαθιστά επαγγελματική άδεια.', 'The badge shows experience at work and does not replace a professional licence.')}</p><a class="btn" style="background:#fff;color:#0b0628" href="${t('/', '/en')}">${t('Τι είναι το LiveSkill', 'What LiveSkill is')}</a></article></main>${foot(L)}</body></html>`;
 }
 
@@ -108,7 +109,7 @@ export function routes(db) {
     redirect(c.req, c.res, side === 'nikos' ? '/app/today' : '/app/home');
   });
   on('GET /b/:token', async c => {
-    const b = await db.system(q => q.one(`SELECT b.token, b.person, b.skill_el, b.skill_en, b.level, b.confirmed_on, c.sandbox, CASE WHEN c.badge_name THEN c.name END AS company, NOT EXISTS (SELECT 1 FROM proofs p WHERE p.member_id = b.member_id AND p.skill_id = b.skill_id AND p.state = 'ok' AND p.level >= b.level AND NOT p.outside) AND EXISTS (SELECT 1 FROM proofs p WHERE p.member_id = b.member_id AND p.skill_id = b.skill_id AND p.state = 'ok' AND p.outside) AS outside FROM badges b JOIN companies c ON c.id = b.company_id WHERE b.token = $1 AND b.revoked_at IS NULL`, [c.p.token]));
+    const b = await db.system(q => q.one(`SELECT b.token, s.key, s.levels, b.person, b.skill_el, b.skill_en, b.level, b.confirmed_on, c.sandbox, CASE WHEN c.badge_name THEN c.name END AS company, NOT EXISTS (SELECT 1 FROM proofs p WHERE p.member_id = b.member_id AND p.skill_id = b.skill_id AND p.state = 'ok' AND p.level >= b.level AND NOT p.outside) AND EXISTS (SELECT 1 FROM proofs p WHERE p.member_id = b.member_id AND p.skill_id = b.skill_id AND p.state = 'ok' AND p.outside) AS outside FROM badges b LEFT JOIN skills s ON s.id = b.skill_id JOIN companies c ON c.id = b.company_id WHERE b.token = $1 AND b.revoked_at IS NULL`, [c.p.token]));
     if (!b) return send(c.req, c.res, 404, missing(c)); send(c.req, c.res, 200, badge(lang(c), b, site(c.req)));
   });
   on('GET /robots.txt', async c => send(c.req, c.res, 200, `User-agent: *\nDisallow: /app\nDisallow: /api\nDisallow: /b/\nDisallow: /join/\nDisallow: /v/\nDisallow: /cal/\nSitemap: ${site(c.req)}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' }));

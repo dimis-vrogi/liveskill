@@ -5,7 +5,7 @@ import { nextHow } from './ideas.js';
 import { MORE_DIALOGS, skillFields } from './more.js';
 import { LEVELS } from './content.js';
 import { drawing } from './art.js';
-import { $, S, D, t, L, H, esc, icon, quote, plus, iso, at, date, ago, me, mine, type, usualCerts, skills, skill, team, person, lvl, masters, own, mainGoal, proofsOf, kind, lv, only, face, btn, first, call, dot, many, flat, staff, under, boss, leads, count, others, asked, above, tree } from './core.js';
+import { $, S, D, t, L, H, esc, icon, quote, plus, iso, at, date, ago, me, mine, type, usualCerts, skills, skill, team, person, lvl, masters, own, means, mainGoal, proofsOf, kind, lv, only, face, btn, first, call, dot, many, flat, staff, under, boss, leads, count, others, asked, above, tree } from './core.js';
 
 /* ---------- the picture, document or link of a proof ---------- */
 export function picture(p) {
@@ -19,7 +19,7 @@ export const linkOf = p => /^https?:\/\//i.test(p.link || '') ? `<a href="${esc(
 export function checkCard(p, formal) {
   const w = person(p.who), seen = under(p.who) ? lvl(p.who, p.s) : null, art = picture(p);
   return `${art ? `<div>${art}</div>` : '<div><span class="doc">' + icon(p.link ? 'link' : 'talk') + kind(p.k) + '</span></div>'}<div class="stack"><div><h2>${esc(w.name)}: ${H(skill(p.s).name)}</h2><p class="mut">${kind(p.k)}${p.ref || p.link ? `, ${linkOf(p)}` : ''}, ${ago(p.at)}${p.src !== 'web' ? `, ${p.src === 'slack' ? 'Slack' : 'Teams'}` : ''}</p></div>${p.note ? `<p class="txt">${quote(p.note)}</p>` : ''}
-    <div class="row">${seen === null ? '' : `${lv(seen)}<span aria-hidden="true">→</span>`}${lv(p.n)}<b>${H(LEVELS[p.n])}</b></div>${L(skill(p.s).good) ? `<p class="small mut">${t('Καλή απόδειξη', 'Good proof')}: ${H(skill(p.s).good)}</p>` : ''}
+    <div class="row">${seen === null ? '' : `${lv(seen)}<span aria-hidden="true">→</span>`}${lv(p.n)}<b>${esc(own(p.n, p.s))}</b><span class="mut">${esc(means(p.n))}</span></div>${L(skill(p.s).good) ? `<p class="small mut">${t('Καλή απόδειξη', 'Good proof')}: ${H(skill(p.s).good)}</p>` : ''}
     <div><label for="fb-${p.id}">${formal ? t('Μία γραμμή σχόλιο: τι έκανε καλά, τι να διορθώσει;', 'One line of feedback: what went well, what to fix?') : t('Πες μία γραμμή: τι πήγε καλά, τι να διορθώσει;', 'Say one line: what went well, what to fix?')}</label><input type="text" id="fb-${p.id}" maxlength="300" autocomplete="off"><p class="err" id="er-${p.id}" role="alert"></p></div>
     <div class="row">${btn(formal ? t('Επιβεβαιώνω', 'Confirm') : t('Το επιβεβαιώνω', 'Confirm'), 'answer', `data-id="${p.id}" data-ok="1"`, '', 'tick')}${btn(t('Όχι ακόμα', 'Not yet'), 'answer', `data-id="${p.id}"`, 'line')}</div></div>`;
 }
@@ -29,7 +29,7 @@ const top = x => `<div class="dh"><h2 id="dt">${x}</h2><button type="button" cla
 const err = `<p class="err" id="de" role="alert"></p>`;
 const skillSelect = (id, sel, list = skills(), more) => `<select id="${id}">${list.map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${H(s.name)}</option>`).join('')}${more ? `<option value="more">${t('Άλλη… (πρότεινέ τη)', 'More… (suggest one)')}</option>` : ''}</select>`;
 const peopleSelect = (id, sel, list = team()) => `<select id="${id}">${list.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}</select>`;
-const levelPick = (name, sel, from = 1, words = own) => `<div class="pick">${[1, 2, 3].filter(i => i >= from).map(i => `<label><input type="radio" name="${name}" value="${i}" ${i === +sel ? 'checked' : ''}>${lv(i)}<span>${esc(words(i))}</span></label>`).join('')}</div>`;
+const levelPick = (name, sel, from, s) => `<div class="pick">${[1, 2, 3].filter(i => i >= from).map(i => `<label><input type="radio" name="${name}" value="${i}" ${i === +sel ? 'checked' : ''}>${lv(i)}<span>${esc(own(i, s))}<small class="mut">${esc(means(i))}</small></span></label>`).join('')}</div>`;
 /* who is above this person. Not themselves, and nobody who is below them */
 const leadSelect = (id, now, not) => { const out = not ? [not, ...tree(not).map(x => x.p.id)] : [], list = team().filter(p => !out.includes(p.id)); if (now && !list.some(p => p.id === now)) list.push(person(now)); return `<div><label for="${id}">${t('Ποιος είναι από πάνω;', 'Who is above them?')}</label><select id="${id}">${list.map(p => `<option value="${p.id}" ${p.id === now ? 'selected' : ''}>${esc(p.name)}${p.rel === 'me' ? t(' (εσείς)', ' (you)') : p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}</select><p class="hint">${t('Εκείνος βλέπει τις δεξιότητες, τους στόχους και τα πιστοποιητικά του, όπως κι εσείς.', 'That person sees their skills, goals and certificates, and so do you.')}</p></div>`; };
 /* who may be asked by name: first those above, then those below. The rest of the company has no names here */
@@ -46,14 +46,14 @@ export const DIALOG = {
     return `<form id="fproof">${top(t('Στείλε απόδειξη', 'Send proof'))}<div><label for="ps">${t('Για ποια δεξιότητα;', 'For which skill?')}</label>${skillSelect('ps', s)}<p class="hint" id="pg"></p></div>
       <fieldset><legend>${t('Τι στέλνεις;', 'What are you sending?')}</legend><div class="pick two">${type().kinds.map((k, i) => `<label><input type="radio" name="pk" value="${k.id}" ${i ? '' : 'checked'}>${H(k.name)}</label>`).join('')}</div></fieldset><div id="px" class="stack"></div>
       <div><label for="pn" id="pnl"></label><textarea id="pn" maxlength="500"></textarea></div>
-      <fieldset><legend>${t('Ποιο επίπεδο δείχνει;', 'Which level does it show?')}</legend>${levelPick('pl', n)}</fieldset><div id="pa"></div>${err}${submit(icon('send') + t('Στείλε', 'Send'))}</form>`;
+      <fieldset><legend>${t('Ποιο επίπεδο δείχνει;', 'Which level does it show?')}</legend><div id="plv" data-s="${s}">${levelPick('pl', n, 1, s)}</div></fieldset><div id="pa"></div>${err}${submit(icon('send') + t('Στείλε', 'Send'))}</form>`;
   },
   goal(a) {
     const g = a.id && D().goals.find(x => x.id === a.id), id = mine();
     if (g) return `<form id="fgoal" data-id="${g.id}">${top(`${H(skill(g.s).name)}, ${t('επίπεδο', 'level')} ${g.n}`)}<div><label for="gd">${t('Μέχρι πότε;', 'By when?')}</label><input type="date" id="gd" value="${g.due}" min="${iso(plus(1))}"></div>${howField(g.how, `data-s="${g.s}" data-n="${g.n}"`)}${err}${submit(t('Αποθήκευση', 'Save'))}</form>`;
     const free = skills().filter(s => (lvl(id, s.id) ?? 0) < 3), s = free.some(x => x.id === a.s) ? a.s : free[0]?.id;
     if (!s) return `<div class="in">${top(t('Νέος στόχος', 'New goal'))}<p>${t('Έχεις ήδη το ανώτερο επίπεδο σε όλα.', 'You already have the top level in everything.')}</p></div>`;
-    return `<form id="fgoal">${top(t('Νέος στόχος', 'New goal'))}<div><label for="gs">${t('Δεξιότητα', 'Skill')}</label>${skillSelect('gs', s, free, 1)}</div><fieldset><legend>${t('Μέχρι ποιο επίπεδο;', 'Up to which level?')}</legend><div id="gl">${levelPick('gl', a.n || (lvl(id, s) ?? 0) + 1, (lvl(id, s) ?? 0) + 1)}</div></fieldset>
+    return `<form id="fgoal">${top(t('Νέος στόχος', 'New goal'))}<div><label for="gs">${t('Δεξιότητα', 'Skill')}</label>${skillSelect('gs', s, free, 1)}</div><fieldset><legend>${t('Μέχρι ποιο επίπεδο;', 'Up to which level?')}</legend><div id="gl">${levelPick('gl', a.n || (lvl(id, s) ?? 0) + 1, (lvl(id, s) ?? 0) + 1, s)}</div></fieldset>
       <div><label for="gd">${t('Μέχρι πότε;', 'By when?')}</label><input type="date" id="gd" value="${iso(plus(+a.days || 60))}" min="${iso(plus(1))}"></div>${howField(a.how ? nextHow(s, a.n || (lvl(id, s) ?? 0) + 1) : '')}
       <span class="tag">${icon('eye')}${t('Τον στόχο θα τον βλέπουν και όσοι είναι πάνω από εσένα', 'The people above you will see this goal')}</span>${err}${submit(t('Βάλε τον στόχο', 'Set the goal'))}</form>`;
   },
@@ -80,7 +80,7 @@ export const DIALOG = {
   who(a) {
     const s = skill(a.s), by = n => team().filter(p => lvl(p.id, s.id) === n), gs = D().goals.filter(g => g.s === s.id && under(g.who) && !g.reached && !person(g.who).gone);
     return `<div class="in">${top(H(s.name))}${s.tech && boss() ? `<p>${t(`Χρειάζεστε ${many(s.need, 'άτομο που το κάνει', 'άτομα που το κάνουν')} χωρίς βοήθεια. Έχετε ${count(s.id, 2)}.`, `You need ${many(s.need, 'person who does', 'people who do')} it alone. You have ${count(s.id, 2)}.`)}</p>` : ''}
-      ${[3, 2, 1].map(n => by(n).length ? `<div class="stack" style="gap:8px"><div class="row">${lv(n)}<b>${H(LEVELS[n])}</b></div><div class="quick">${by(n).map(p => `<button type="button" data-do="dialog" data-v="why" data-who="${p.id}" data-s="${s.id}">${esc(p.name)}</button>`).join('')}</div></div>` : '').join('') || `<p class="mut">${t('Κανείς δεν έχει επίπεδο εδώ ακόμη.', 'Nobody has a level here yet.')}</p>`}
+      ${[3, 2, 1].map(n => by(n).length ? `<div class="stack" style="gap:8px"><div class="row">${lv(n)}<b>${esc(own(n, s))}</b><span class="mut">${esc(means(n))}</span></div><div class="quick">${by(n).map(p => `<button type="button" data-do="dialog" data-v="why" data-who="${p.id}" data-s="${s.id}">${esc(p.name)}</button>`).join('')}</div></div>` : '').join('') || `<p class="mut">${t('Κανείς δεν έχει επίπεδο εδώ ακόμη.', 'Nobody has a level here yet.')}</p>`}
       ${gs.length ? `<div><h3>${t('Το έχουν στόχο', 'Working towards it')}</h3><p>${gs.map(g => t(`${esc(person(g.who).name)}, επίπεδο ${g.n} έως ${date(g.due)}`, `${esc(person(g.who).name)}, level ${g.n} by ${date(g.due)}`)).join('<br>')}</p></div>` : ''}
       <div class="row">${boss() ? btn(t('Ομαδικός στόχος', 'Team goal'), 'dialog', `data-v="teamgoal" data-s="${s.id}"`, '', 'flag') : ''}<a class="btn line" href="/app/team">${t('Όλος ο πίνακας', 'Full table')}</a></div></div>`;
   },
@@ -94,7 +94,7 @@ export const DIALOG = {
   },
   levels(a) {
     const p = person(a.id);
-    return `<form id="flevels" data-id="${p.id}">${top(t(`Αρχικά επίπεδα: ${esc(p.name)}`, `Starting levels: ${esc(p.name)}`))}<p class="mut">${t('Η εκτίμηση της εταιρείας για σήμερα. Ό,τι δεν αφορά τη δουλειά μένει κενό.', 'The company’s estimate for today. Leave blank whatever is not part of the job.')}</p><div class="key">${LEVELS.map((x, i) => `<span>${lv(i)}${H(x)}</span>`).join('')}</div>${levelRows(p.id)}${err}<div class="row">${submit(t('Αποθήκευση', 'Save'))}${btn(t('Άκυρο', 'Cancel'), 'close', '', 'line')}</div></form>`;
+    return `<form id="flevels" data-id="${p.id}">${top(t(`Αρχικά επίπεδα: ${esc(p.name)}`, `Starting levels: ${esc(p.name)}`))}<p class="mut">${t('Η εκτίμηση της εταιρείας για σήμερα. Ό,τι δεν αφορά τη δουλειά μένει κενό.', 'The company’s estimate for today. Leave blank whatever is not part of the job.')}</p><div class="key">${LEVELS.map((x, i) => `<span>${lv(i)}${H(x)}<span class="mut">, ${esc(means(i))}</span></span>`).join('')}</div>${levelRows(p.id)}${err}<div class="row">${submit(t('Αποθήκευση', 'Save'))}${btn(t('Άκυρο', 'Cancel'), 'close', '', 'line')}</div></form>`;
   },
   recovery(a) {
     if (a.code) return `<div class="in">${top(t('Ο κωδικός ανάκτησής σου', 'Your recovery code'))}<p class="mine codebig">${esc(a.code)}</p><div class="row">${btn(t('Αντιγραφή', 'Copy'), 'copy', `data-text="${esc(a.code)}"`)}${btn(t('Κατέβασμα', 'Download'), 'savecode', `data-code="${esc(a.code)}"`, 'line', 'down')}</div><p>${t('Γράψ’ τον σε χαρτί ή βάλ’ τον στον διαχειριστή κωδικών σου. Δεν θα τον ξαναδείξουμε.', 'Write it on paper or put it in your password manager. We won’t show it again.')}</p><p class="mut">${t('Αν ξεχάσεις τον κωδικό σου, πάτα «Ξέχασα τον κωδικό» στη σελίδα σύνδεσης. Δουλεύει μία φορά, μετά φτιάχνεις νέο.', 'If you forget your password, press “I forgot my password” on the sign-in page. It works once, then you make a new one.')}</p></div>`;
@@ -102,7 +102,7 @@ export const DIALOG = {
   },
   why(a) {
     const p = person(a.who), s = skill(a.s), n = lvl(p.id, s.id) ?? 0, ps = D().proofs.filter(x => x.who === p.id && x.s === s.id && (x.state === 'ok' || x.state === 'void')), g = D().goals.find(x => x.who === p.id && x.s === s.id && !x.reached), ok = ps.filter(x => x.state === 'ok'), start = D().start[p.id]?.[s.id];
-    return `<div class="in">${top(`${esc(p.name)}: ${H(s.name)}`)}<div class="row">${lv(n)}<b>${H(LEVELS[n])}</b></div>
+    return `<div class="in">${top(`${esc(p.name)}: ${H(s.name)}`)}<div class="row">${lv(n)}<b>${esc(own(n, s))}</b><span class="mut">${esc(means(n))}</span></div>
       ${ps.map(x => `<div class="stack" style="gap:10px;${x.state === 'void' ? 'opacity:.6' : ''}">${picture(x) ? `<div style="max-width:280px">${picture(x)}</div>` : ''}<p><b>${kind(x.k)}${x.ref || x.link ? `: ${linkOf(x)}` : ''}</b>${x.note ? `<br>${esc(x.note)}` : ''}</p><div class="say">${face({ name: x.byName })}<p>${quote(x.fb)}<br><span class="mut">${esc(x.byName)}${x.byTitle ? `, ${esc(x.byTitle)}` : ''}, ${date(x.seen, 1)}, ${t('επίπεδο', 'level')} ${x.n}</span></p></div>${x.state === 'void' ? `<p class="small"><b>${t('Ανακλήθηκε', 'Withdrawn')}</b>, ${date(x.voidAt, 1)}, ${esc(x.voidBy)}: ${esc(x.voidWhy)}</p>` : (x.by === mine() || under(p.id)) && p.id !== mine() ? `<p><button type="button" class="link bad" data-do="dialog" data-v="void" data-id="${x.id}">${t('Ανάκληση επιβεβαίωσης', 'Withdraw the confirmation')}</button></p>` : ''}</div>`).join('')}
       ${ok.length ? '' : `<p>${start === undefined || start === null ? t('Δεν έχει μπει επίπεδο.', 'No level entered.') : t('Αρχική εκτίμηση της εταιρείας. Δεν υπάρχει ακόμη επιβεβαιωμένη απόδειξη.', 'The company’s starting estimate. There is no confirmed proof yet.')}</p>`}${g ? `<p class="mut">${t('Στόχος', 'Goal')}: ${t('επίπεδο', 'level')} ${g.n}, ${t('έως', 'by')} ${date(g.due)}. ${esc(g.how)}</p>` : ''}${under(p.id) && S.side === 'co' && S.view !== 'person' ? `<p><a class="link" style="padding-inline:0" href="/app/person/${p.id}">${t(`Όλη η σελίδα: ${esc(p.name)}`, `The whole page: ${esc(p.name)}`)}</a></p>` : ''}</div>`;
   },
@@ -123,7 +123,7 @@ export const DIALOG = {
   badge(a) {
     const s = skill(a.s), b = D().badges.find(x => x.s === a.s), best = proofsOf(mine()).filter(p => p.s === a.s && p.state === 'ok').sort((x, y) => y.n - x.n)[0], url = b && `${D().on.url}/b/${b.token}`;
     if (!b) return `<form id="fbadge" data-s="${s.id}">${top(t('Σήμα για το LinkedIn', 'A badge for LinkedIn'))}<p>${t('Φτιάχνουμε μια δημόσια σελίδα που δείχνει τη δεξιότητα, το επίπεδο και την ημερομηνία επιβεβαίωσης. Την ανοίγει όποιος έχει τον σύνδεσμο.', 'We make a public page that shows the skill, the level and the date it was confirmed. Anyone with the link can open it.')}</p>
-      <div class="mine"><h3>${H(s.name)}</h3><p>${t('Επίπεδο', 'Level')} ${best.n}, ${H(LEVELS[best.n])}. ${date(best.seen, 1)}</p></div><div><label for="bn">${t('Το όνομα που θα φαίνεται', 'The name to show')}</label><input type="text" id="bn" maxlength="80" value="${esc(me().sandbox ? me().name : me().name || me().account)}"></div>
+      <div class="mine"><h3>${H(s.name)}</h3><p>${t('Επίπεδο', 'Level')} ${best.n}, ${esc(own(best.n, s))}. ${date(best.seen, 1)}</p></div><div><label for="bn">${t('Το όνομα που θα φαίνεται', 'The name to show')}</label><input type="text" id="bn" maxlength="80" value="${esc(me().sandbox ? me().name : me().name || me().account)}"></div>
       <p class="hint">${D().co.badgeName ? dot(t(`Θα φαίνεται και η εταιρεία: ${esc(D().co.name)}`, `The company will show too: ${esc(D().co.name)}`)) : t('Το όνομα της εταιρείας δεν φαίνεται.', 'The company’s name does not show.')} ${t('Το σήμα το αποσύρεις όποτε θες.', 'You can withdraw the badge any time.')}</p>${err}${submit(t('Φτιάξε το σήμα', 'Make the badge'))}</form>`;
     const day = at(b.day), add = new URLSearchParams({ startTask: 'CERTIFICATION_NAME', name: `${L(s.name)}, ${t('επίπεδο', 'level')} ${b.n}`, organizationName: D().co.badgeName ? D().co.name : 'LiveSkill', issueYear: day.getFullYear(), issueMonth: day.getMonth() + 1, certUrl: url, certId: b.token });
     return `<div class="in">${top(`${t('Σήμα', 'Badge')}: ${H(s.name)}`)}<div class="copy"><input type="text" readonly value="${esc(url)}" aria-label="${t('Σύνδεσμος', 'Link')}">${btn(t('Αντιγραφή', 'Copy'), 'copy', `data-text="${esc(url)}"`, 'line small')}</div>
@@ -157,7 +157,7 @@ export const DIALOG = {
   teamgoal(a) {
     const list = skills(), s = a.s || list[0].id;
     return `<form id="fteamgoal">${top(t('Ομαδικός στόχος', 'Team goal'))}<div><label for="ts">${t('Δεξιότητα', 'Skill')}</label>${skillSelect('ts', s, list)}<p class="hint" id="th"></p></div><div><label for="tp">${t('Πόσα άτομα θέλετε να φτάσουν εκεί;', 'How many people should get there?')}</label><input type="number" id="tp" min="1" max="${team().length}" value="${Math.min(team().length, Math.max(2, skill(s).need))}"></div>
-      <fieldset><legend>${t('Σε ποιο επίπεδο;', 'At which level?')}</legend>${levelPick('tl', 2, 1, i => L(LEVELS[i]))}</fieldset><div><label for="td">${t('Μέχρι πότε;', 'By when?')}</label><input type="date" id="td" value="${iso(plus(+a.days || 90))}" min="${iso(plus(1))}"></div><p class="hint">${t('Όλη η ομάδα βλέπει πόσοι έχουν φτάσει, όχι ποιοι λείπουν.', 'The whole team sees how many have got there, not who is missing.')}</p>${err}${submit(t('Ορισμός στόχου', 'Set the goal'))}</form>`;
+      <fieldset><legend>${t('Σε ποιο επίπεδο;', 'At which level?')}</legend><div id="tlv" data-s="${s}">${levelPick('tl', 2, 1, s)}</div></fieldset><div><label for="td">${t('Μέχρι πότε;', 'By when?')}</label><input type="date" id="td" value="${iso(plus(+a.days || 90))}" min="${iso(plus(1))}"></div><p class="hint">${t('Όλη η ομάδα βλέπει πόσοι έχουν φτάσει, όχι ποιοι λείπουν.', 'The whole team sees how many have got there, not who is missing.')}</p>${err}${submit(t('Ορισμός στόχου', 'Set the goal'))}</form>`;
   },
   skill(a) { const s = skill(a.id); S.got = null; return `<form id="fskill" data-id="${s.id}">${top(H(s.name))}${skillFields(s)}${err}<div class="row">${submit(t('Αποθήκευση', 'Save'))}${btn(t('Αφαίρεση', 'Remove'), 'dropskill', `data-id="${s.id}"`, 'line')}</div></form>`; },
   ...Object.fromEntries(Object.entries(MORE_DIALOGS).map(([k, draw]) => [k, a => draw(a, { top, err, submit })])),
@@ -183,14 +183,17 @@ export function proofKind() {
     chat: `<p class="mine small">${chat ? t(`Πιο γρήγορα: στο ${chat.kind === 'teams' ? 'Teams' : 'Slack'}, άνοιξε το μενού σε ένα δικό σου μήνυμα και πάτα «Send to LiveSkill». Φεύγει μόνο αυτό το μήνυμα.`, `Faster: in ${chat.kind === 'teams' ? 'Teams' : 'Slack'}, open the menu on one of your own messages and press “Send to LiveSkill”. Only that message is sent.`) : t('Αντίγραψε ένα δικό σου μήνυμα από το Slack ή το Teams και επικόλλησέ το εδώ κάτω.', 'Copy one of your own messages from Slack or Teams and paste it below.')}</p>` }[k] || '';
   $('#pnl').textContent = k === 'chat' ? t('Το μήνυμά σου', 'Your message') : t('Τι έκανες; Μία γραμμή αρκεί', 'What did you do? One line is enough');
 }
+/* another skill was chosen: its levels have other names */
+const rename = (box, name, s) => { const b = $(box); if (b.dataset.s !== s) { b.dataset.s = s; b.innerHTML = levelPick(name, radio(name), 1, s); } };
 export function proofLevel() {
+  rename('#plv', 'pl', $('#ps').value);
   const s = $('#ps').value, n = +radio('pl'), m = pickers(s, n), more = others(s, n) - m.length, k = skill(s), was = $('#pb')?.value;
   $('#pg').textContent = `${t('Καλή απόδειξη', 'Good proof')}: ${L(k.good) || t('ό,τι δείχνει ότι το έκανες', 'anything that shows you did it')}`;
   $('#pa').innerHTML = m.length || more > 0 ? `<label for="pb">${t('Ποιος θα την επιβεβαιώσει;', 'Who will confirm it?')}</label><select id="pb">${m.map(p => `<option value="${p.id}" ${p.id === was ? 'selected' : ''}>${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}${m.length + more > 1 || !m.length ? `<option value="" ${was === '' ? 'selected' : ''}>${more > 0 ? t('Όποιος συνάδελφος το κάνει ήδη', 'Any colleague who already does it') : t('Όποιος από αυτούς προλάβει', 'Whichever of them gets to it first')}</option>` : ''}</select>${more > 0 ? `<p class="hint">${t('Τη βλέπει μόνο όποιος μπορεί να την επιβεβαιώσει. Δεν δείχνουμε εδώ ονόματα συναδέλφων.', 'Only those who can confirm it see it. We don’t show colleagues’ names here.')}</p>` : ''}`
     : `<p class="mine small">${t(`Κανείς άλλος στην ομάδα δεν έχει ακόμη επίπεδο ${n} εδώ. Στείλε την και θα περιμένει μέχρι να μπουν τα αρχικά επίπεδα${D().co.sandbox ? '' : ', ή ζήτα επιβεβαίωση από κάποιον εκτός εταιρείας'}.`, `Nobody else in the team has level ${n} here yet. Send it and it will wait until the starting levels are entered${D().co.sandbox ? '' : ', or ask someone outside the company to confirm it'}.`)}</p>`;
 }
-export function goalHint() { if (!$('#gs')) return; const s = $('#gs').value, n = lvl(mine(), s) ?? 0, was = +radio('gl'); $('#gl').innerHTML = levelPick('gl', was > n ? was : n + 1, n + 1); }
-export function teamHint() { const s = $('#ts').value, n = +radio('tl'), have = count(s, n); $('#th').textContent = t(`Σήμερα: ${have} από ${team().length}`, `Today: ${have} of ${team().length}`); }
+export function goalHint() { if (!$('#gs')) return; const s = $('#gs').value, n = lvl(mine(), s) ?? 0, was = +radio('gl'); $('#gl').innerHTML = levelPick('gl', was > n ? was : n + 1, n + 1, s); }
+export function teamHint() { rename('#tlv', 'tl', $('#ts').value); const s = $('#ts').value, n = +radio('tl'), have = count(s, n); $('#th').textContent = t(`Σήμερα: ${have} από ${team().length}`, `Today: ${have} of ${team().length}`); }
 
 export function openDialog(name, args = {}) {
   const d = $('#dlg'); S.open = { name, args }; S.typed = S.warned = false; d.innerHTML = DIALOG[name](args); if (!d.open) d.showModal(); d.scrollTop = 0;

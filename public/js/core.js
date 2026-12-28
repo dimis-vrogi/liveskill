@@ -1,5 +1,6 @@
 /* The small tools that every page uses: language, dates, talking to the server, and quick answers about the open company. */
-import { LEVELS, TYPES } from './content.js';
+import { LEVELS, MEANS, TYPES } from './content.js';
+import { levelNames } from './levelnames.js';
 import { esc, icon } from './art.js';
 import { first, call, dot, flat, bare, contact } from './words.js';
 export { esc, icon, first, call, dot, flat, bare, contact };
@@ -67,7 +68,9 @@ export const asked = id => { const p = person(id); return p.name === '–' ? t('
 /* a company where nobody has entered who does what yet: it has no gaps to show, only nothing known */
 export const fresh = () => !skills().some(s => s.tech && S.D.cover[s.id]);
 export const risks = () => fresh() ? [] : skills().filter(s => s.tech && count(s.id, 2) < s.need);
-export const own = n => S.lang === 'el' && LEVELS[n][2] ? LEVELS[n][2] : L(LEVELS[n]);          /* on the employee's own pages: Το διδάσκεις */
+/* what level n is called on this skill. Without a skill: the general name */
+export const own = (n, s) => L(s ? levelNames(typeof s === 'string' ? skill(s) : s)[n] : LEVELS[n]);
+export const means = n => S.side !== 'co' && S.lang === 'el' && MEANS[n][2] || L(MEANS[n]);      /* on the employee's own pages: το διδάσκεις */
 export const goalState = g => g.reached ? 'done' : gap(g.due) < 0 ? 'late' : 'on';
 export const goalsOf = p => S.D.goals.filter(g => g.who === p && !skill(g.s).off);
 export const openGoals = p => goalsOf(p).filter(g => !g.reached);
@@ -82,8 +85,8 @@ export const what = p => kind(p.k) + (p.ref || p.note ? `: ${esc(p.ref || p.note
 /* ---------- drawn parts ---------- */
 export const lv = n => `<span class="lv v${n}">${n}</span>`;
 export const track = (n, goal) => `<span class="bar3" role="img" aria-label="${t('Επίπεδο', 'Level')} ${n ?? 0}">${[1, 2, 3].map(i => `<i class="${i <= n ? 'v' + n : goal && i <= goal ? 'to' : ''}"></i>`).join('')}</span>`;
-export const stairs = (n, goal, name = own) => `<ol class="stairs" aria-label="${t('Επίπεδο', 'Level')} ${n}${goal ? t(', στόχος ', ', goal ') + goal : ''}">${[1, 2, 3].map(i =>
-  `<li class="${i <= n ? 'on' : i === goal ? 'to' : ''}" style="--h:${[0, 42, 66, 86][i]}%;--c:${['', '#c9ecf5', '#8fdcee', '#4ccfe6'][i]}"><b>${i}</b><span>${esc(name(i))}</span></li>`).join('')}</ol>`;
+export const stairs = (n, goal) => `<ol class="stairs" aria-label="${t('Επίπεδο', 'Level')} ${n}${goal ? t(', στόχος ', ', goal ') + goal : ''}">${[1, 2, 3].map(i =>
+  `<li class="${i <= n ? 'on' : i === goal ? 'to' : ''}" style="--h:${[0, 42, 66, 86][i]}%;--c:${['', '#c9ecf5', '#8fdcee', '#4ccfe6'][i]}"><b>${i}</b><span>${esc(means(i))}</span></li>`).join('')}</ol>`;
 export const only = () => `<span class="tag">${icon('lock')}${t('Μόνο εσύ το βλέπεις', 'Only you see this')}</span>`;
 export const both = () => above().length ? `<span class="tag">${icon('eye')}${t('Το βλέπουν και όσοι είναι πάνω από εσένα', 'The people above you see this too')}</span>` : only();
 export const face = p => `<span class="face" aria-hidden="true">${esc((p.name || '?')[0])}</span>`;

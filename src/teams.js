@@ -9,7 +9,7 @@ import { manager, who, note } from './company.js';
 import { newToken } from './auth.js';
 import { linked } from './slack.js';
 import { sendProof } from './work.js';
-import { LEVELS } from '../public/js/content.js';
+import { LEVELS, MEANS } from '../public/js/content.js';
 import { zip } from './zip.js';
 
 /* ---------- is this really Microsoft? ---------- */
@@ -55,7 +55,7 @@ function form(L, skills, msg, error) {
   const t = (a, b) => [a, b][L];
   return card([...(error ? [{ type: 'TextBlock', text: plain(error), color: 'Attention', wrap: true }] : []),
     { type: 'Input.ChoiceSet', id: 'skill', label: t('Για ποια δεξιότητα;', 'For which skill?'), isRequired: true, errorMessage: t('Διάλεξε μία', 'Choose one'), choices: skills.map(s => ({ title: L ? s.name_en : s.name_el, value: s.id })) },
-    { type: 'Input.ChoiceSet', id: 'level', style: 'expanded', label: t('Ποιο επίπεδο δείχνει;', 'Which level does it show?'), isRequired: true, errorMessage: t('Διάλεξε ένα', 'Choose one'), choices: [1, 2, 3].map(n => ({ title: `${n}. ${LEVELS[n][L]}`, value: String(n) })) },
+    { type: 'Input.ChoiceSet', id: 'level', style: 'expanded', label: t('Ποιο επίπεδο δείχνει;', 'Which level does it show?'), isRequired: true, errorMessage: t('Διάλεξε ένα', 'Choose one'), choices: [1, 2, 3].map(n => ({ title: `${n}. ${LEVELS[n][L]}: ${MEANS[n][L]}`, value: String(n) })) },
     { type: 'Input.Text', id: 'note', isMultiline: true, maxLength: 500, label: t('Το μήνυμά σου', 'Your message'), value: msg.slice(0, 500) },
     { type: 'TextBlock', text: t('Φεύγει μόνο αυτό το μήνυμα. Το LiveSkill δεν διαβάζει τα υπόλοιπα.', 'Only this message is sent. LiveSkill does not read the rest.'), isSubtle: true, wrap: true, size: 'Small' }],
   [{ type: 'Action.Submit', title: t('Στείλε', 'Send') }]);

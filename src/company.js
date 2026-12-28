@@ -5,6 +5,7 @@ import { TYPES, SHARED, KINDS, kindOf, nearest, sectorName } from '../public/js/
 import { login, newToken, matches, NOPASS } from './auth.js';
 import { writeMail } from './mail.js';
 import { moreOf } from '../public/js/suggest.js';
+import { levelNames, readyNames } from '../public/js/levelnames.js';
 import { bare } from '../public/js/words.js';
 
 /* ---------- who may do what ---------- */
@@ -26,17 +27,19 @@ export const note = (q, me, el, en) => q(`INSERT INTO history (company_id, actor
 /* one text for both languages, or [Greek, English] */
 const two = (v, most, least, ...say) => { const x = Array.isArray(v) ? [text(v[0], most, least, ...say), text(v[1], most)] : [text(v, most, least, ...say), '']; return [x[0], x[1] || x[0]]; };
 const practiceOf = v => { if (!Array.isArray(v)) return null; const p = [two(v[0], 240), two(v[1], 240)]; return p.some(x => x[0]) ? p.map(x => x[0] ? x : null) : null; };
+/* the employer's own names for levels 1, 2 and 3. Empty, or the same as the ready one: null */
+export function levelsOf(v, key) { if (!Array.isArray(v)) return null; const own = readyNames(key), x = [0, 1, 2].map(i => { const p = two(v[i], 40); return !p[0] || (p[0] === own[i][0] && p[1] === own[i][1]) ? null : p; }); return x.some(Boolean) ? x : null; }
 /* ready: the key of one of ours, which is already in both languages. A name that is one of ours counts as that one too */
 function readSkill(b) {
   const m = b?.ready ? moreOf(b.ready) : null, need = whole(b?.need ?? 2, 1, 20); if (m) return { key: m.key, name: m.name, good: m.good, safe: m.safe || ['', ''], practice: null, need };
-  const name = two(b?.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.'); return { key: null, name, good: two(b.good, 160), safe: two(b.safe, 200), practice: practiceOf(b.practice), need };
+  const name = two(b?.name, 60, 2, 'Γράψτε το όνομα της δεξιότητας.', 'Enter the skill’s name.'); return { key: null, name, good: two(b.good, 160), safe: two(b.safe, 200), practice: practiceOf(b.practice), levels: levelsOf(b.levels), need };
 }
 async function addSkills(q, me, list) {
   const old = await q(`SELECT key, name_el, name_en FROM skills WHERE archived_at IS NULL`), have = new Set(old.flatMap(s => [bare(s.name_el), bare(s.name_en)])), keys = new Set(old.map(s => s.key).filter(Boolean)), ids = []; let pos = await q.val(`SELECT coalesce(max(pos), 0) FROM skills`);
   for (const s of list) {
     if (s.key && keys.has(s.key) && list.length === 1) { const o = old.find(x => x.key === s.key); throw new Oops(409, `Υπάρχει ήδη στη λίστα με το όνομα «${o.name_el}».`, `It is already on the list, under the name “${o.name_en}”.`, 'twice'); }
     if (s.name.some(n => have.has(bare(n))) || (s.key && keys.has(s.key))) continue; if (old.length + ids.length >= 60) throw new Oops(400, 'Μια λίστα χωρά έως 60 δεξιότητες.', 'A list holds up to 60 skills.', 'many');
-    ids.push(await q.val(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, need, tech, pos) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, $11) RETURNING id`, [me.company, s.key, ...s.name, ...s.good, ...s.safe, s.practice && JSON.stringify(s.practice), s.need, ++pos])); s.name.forEach(n => have.add(bare(n))); if (s.key) keys.add(s.key);
+    ids.push(await q.val(`INSERT INTO skills (company_id, key, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, need, tech, pos, levels) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, $11, $12) RETURNING id`, [me.company, s.key, ...s.name, ...s.good, ...s.safe, s.practice && JSON.stringify(s.practice), s.need, ++pos, s.levels ? JSON.stringify(s.levels) : null])); s.name.forEach(n => have.add(bare(n))); if (s.key) keys.add(s.key);
     await q(`UPDATE steps SET done_at = now() WHERE side = 'co' AND done_at IS NULL AND wish <> '' AND lower(wish) IN (lower($1), lower($2))`, s.name);      /* whoever asked for it got it */
     await note(q, me, `Νέα δεξιότητα: ${s.name[0]}`, `New skill: ${s.name[1]}`);
   }
@@ -96,6 +99,7 @@ export function routes(db) {
       /* a plain text that is what one of the two languages already says changes nothing, so the other one is kept */
       const put = async (k, most) => { if (b[k] === undefined) return; const v = two(b[k], most); if (!Array.isArray(b[k]) && [s[`${k}_el`], s[`${k}_en`]].includes(v[0])) return; await q(`UPDATE skills SET ${k}_el = $2, ${k}_en = $3 WHERE id = $1`, [sid, ...v]); };
       await put('good', 160); await put('safe', 200); if (b.practice !== undefined) await q(`UPDATE skills SET practice = $2 WHERE id = $1`, [sid, b.practice && practiceOf(b.practice) ? JSON.stringify(practiceOf(b.practice)) : null]);
+      if (b.levels !== undefined) { const v = levelsOf(b.levels, s.key), was = levelNames({ key: s.key, levels: s.levels }), now = levelNames({ key: s.key, levels: v }); if (JSON.stringify(was) !== JSON.stringify(now)) { await q(`UPDATE skills SET levels = $2 WHERE id = $1`, [sid, v ? JSON.stringify(v) : null]); const say = i => now.slice(1).map((x, n) => `${n + 1} ${x[i]}`).join(', '); await note(q, me, `Επίπεδα της δεξιότητας «${s.name_el}»: ${say(0)}`, `Levels of the skill “${s.name_en}”: ${say(1)}`); } }
     });
     sendJson(c.req, c.res);
   });
@@ -235,7 +239,7 @@ export function routes(db) {
     const me = manager(c); limit(`export ${me.company}`, 10, 60);
     const data = await db.tx(who(c), async q => ({
       company: await q.one(`SELECT name, type, sector, certs, created_at FROM companies`), exported_at: new Date().toISOString(),
-      people: await q(`SELECT id, name, title, email, lead_id AS reports_to, manager AS full_access, joined_at, left_at FROM members WHERE ${UNDER} ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, need, tech, archived_at FROM skills ORDER BY pos`),
+      people: await q(`SELECT id, name, title, email, lead_id AS reports_to, manager AS full_access, joined_at, left_at FROM members WHERE ${UNDER} ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, levels, need, tech, archived_at FROM skills ORDER BY pos`),
       levels: await q(`SELECT member_id, skill_id, start, proof, level FROM levels`),
       confirmed_proofs: await q(`SELECT id, member_id, skill_id, kind, level, note, ref, link, sent_at, state, by_name, by_title, outside, answered_at, feedback, void_name, void_at, void_reason FROM proofs WHERE state IN ('ok', 'void') ORDER BY sent_at`),
       goals: await q(`SELECT member_id, skill_id, level, due, how, created_at, reached_at, dropped_at FROM goals`), team_goals: await q(`SELECT skill_id, people, level, due, reached_at, dropped_at FROM team_goals`),

@@ -1,7 +1,8 @@
 /* What the columns of somebody's own spreadsheet mean, and what would change in LiveSkill if it came in.
    There is no page and no server in here, so the tests can check it on its own. Everything it says is ['ελληνικά', 'English']. */
 import { flat, bare, contact } from './words.js';
-import { LEVELS } from './content.js';
+import { LEVELS, MEANS } from './content.js';
+const OLD = [['Όχι ακόμα', 'Not yet'], ['Με βοήθεια', 'With help'], ['Χωρίς βοήθεια', 'Works alone'], ['Το διδάσκει', 'Can teach it']];      /* what the levels were called before, still in some files */
 import { fromSerial, ROWS } from './xlsx.js';
 
 /* ---------- dates, the ways people write them ---------- */
@@ -90,7 +91,7 @@ export function guess(rows, { skills, certs, today }, forced) {
 /* ---------- the rows, person by person ---------- */
 const nameKey = x => bare(x).split(' ').sort().join(' ');
 const nameOf = x => { const t = String(x || '').trim(), m = t.match(/^([^,]+),\s*([^,]+)$/); return (m ? `${m[2]} ${m[1]}` : t).slice(0, 80).trim(); };
-const levelOf = c => { if (c.n !== undefined) return [0, 1, 2, 3].includes(c.n) ? c.n : null; const m = c.t.match(/^([0-3])(?!\d|[.,]\d)/); if (m) return +m[1]; const i = LEVELS.findIndex(x => same(bare(c.t), x)); return i < 0 ? null : i; };
+const levelOf = c => { if (c.n !== undefined) return [0, 1, 2, 3].includes(c.n) ? c.n : null; const m = c.t.match(/^([0-3])(?!\d|[.,]\d)/); if (m) return +m[1]; const i = [0, 1, 2, 3].findIndex(n => same(bare(c.t), [...LEVELS[n], ...MEANS[n], ...OLD[n]])); return i < 0 ? null : i; };
 
 /* sheets: [{ name, rows, head, cols }]. now: what LiveSkill has: people, certs, start (levels by person and skill) */
 export function collect(sheets, now) {

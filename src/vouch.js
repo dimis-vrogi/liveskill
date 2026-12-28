@@ -6,7 +6,8 @@ import { newToken, readToken } from './auth.js';
 import { page, trouble, lang } from './pages.js';
 import { tell } from './tell.js';
 import { esc } from '../public/js/art.js';
-import { LEVELS, TYPES } from '../public/js/content.js';
+import { MEANS, TYPES } from '../public/js/content.js';
+import { levelNames } from '../public/js/levelnames.js';
 import { linkName } from './links.js';
 
 const over = ['Ο σύνδεσμος έληξε ή η απόδειξη έχει ήδη απαντηθεί.', 'This link has expired, or the proof was already answered.'];
@@ -24,13 +25,13 @@ export function routes(db) {
     sendJson(c.req, c.res, { url });
   });
 
-  const find = async (q, t) => { const k = await readToken(q, 'vouch', t); return k && q.one(`SELECT p.id, p.member_id, p.company_id, p.level, p.kind, p.note, p.link, p.ref, p.sent_at, p.skill_id, m.name, m.user_id, m.left_at, c.name AS company, c.type, s.name_el, s.name_en, s.good_el, s.good_en, f.mime, f.name AS file
+  const find = async (q, t) => { const k = await readToken(q, 'vouch', t); return k && q.one(`SELECT p.id, p.member_id, p.company_id, p.level, p.kind, p.note, p.link, p.ref, p.sent_at, p.skill_id, m.name, m.user_id, m.left_at, c.name AS company, c.type, s.name_el, s.name_en, s.good_el, s.good_en, s.key, s.levels, f.mime, f.name AS file
     FROM proofs p JOIN members m ON m.id = p.member_id JOIN companies c ON c.id = p.company_id JOIN skills s ON s.id = p.skill_id LEFT JOIN files f ON f.proof_id = p.id WHERE p.id = $1 AND p.state = 'wait' AND m.left_at IS NULL LIMIT 1`, [k.data.proof]); };
   const show = (c, p, err = '', was = {}) => {
     const L = lang(c), t = (el, en) => [el, en][L], skill = L ? p.name_en : p.name_el, good = L ? p.good_en : p.good_el, own = c.me?.user && c.me.user === p.user_id, here = `/v/${c.p.token}`, kind = TYPES[p.type].kinds.find(k => k.id === p.kind)?.name[L];
     return page(L, t('Επιβεβαίωση δεξιότητας', 'Confirm a skill'), `<h1>${t(`${esc(p.name)} ζητά τη γνώμη σας`, `${esc(p.name)} asks for your opinion`)}</h1>
       <p style="margin-top:10px">${t(`Στην εταιρεία ${esc(p.company)} δεν υπάρχει ακόμη κάποιος που να μπορεί να το κρίνει. Αν έχετε δει αυτή τη δουλειά και την ξέρετε καλά, χρειάζεται ένα λεπτό.`, `Nobody at ${esc(p.company)} can judge this yet. If you have seen this work and know it well, it takes a minute.`)}</p>
-      <div class="mine stack" style="margin-top:20px"><h2 style="margin:0">${esc(skill)}, ${t('επίπεδο', 'level')} ${p.level}</h2><p><b>${t('Αυτό σημαίνει', 'This means')}:</b> ${esc(LEVELS[p.level][L])}</p>${good ? `<p><b>${t('Καλή απόδειξη', 'A good proof')}:</b> ${esc(good)}</p>` : ''}</div>
+      <div class="mine stack" style="margin-top:20px"><h2 style="margin:0">${esc(skill)}, ${t('επίπεδο', 'level')} ${p.level}</h2><p><b>${t('Αυτό σημαίνει', 'This means')}:</b> ${esc(levelNames({ key: p.key, levels: p.levels })[p.level][L])}, ${esc(MEANS[p.level][L])}</p>${good ? `<p><b>${t('Καλή απόδειξη', 'A good proof')}:</b> ${esc(good)}</p>` : ''}</div>
       <h2 style="margin-top:26px">${t('Τι έστειλε', 'What they sent')}</h2>${kind ? `<p class="mut">${esc(kind)}</p>` : ''}${p.note ? `<p style="white-space:pre-line">${esc(p.note)}</p>` : ''}${p.mime ? p.mime.startsWith('image/') ? `<p style="margin-top:12px"><img src="${here}/file" alt="${t('Η φωτογραφία της απόδειξης', 'The photo of the proof')}" style="max-width:100%;max-height:520px;border-radius:12px"></p>` : `<p><a href="${here}/file">${t('Άνοιγμα εγγράφου', 'Open the document')}: ${esc(p.file)}</a></p>` : ''}${p.link && linkName(p.link) ? `<p><a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer nofollow">${esc(p.ref || p.link)}</a></p>` : ''}
       ${own ? `<p class="mine" style="margin-top:24px">${t('Αυτή είναι η δική σου απόδειξη. Στείλε τον σύνδεσμο σε κάποιον που ξέρει τη δουλειά.', 'This is your own proof. Send the link to someone who knows the work.')}</p>` : `<form method="post" action="${here}" class="stack" style="margin-top:28px;max-width:560px"><h2>${t('Η γνώμη σας', 'Your opinion')}</h2>${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
         <div><label for="n">${t('Ονοματεπώνυμο', 'Full name')}</label><input type="text" id="n" name="name" maxlength="80" required autocomplete="name" value="${esc(was.name || '')}"></div>

@@ -22,7 +22,7 @@ export function routes(db) {
       on: { mail: cfg.mailOn, ai: cfg.aiOn, slack: cfg.slackOn, teams: cfg.teamsOn, google: cfg.googleOn, url: site(c.req) } };
     if (!me.member) return sendJson(c.req, c.res, { ...base, co: null });
     const data = await db.tx(who(c), async q => {
-      const skills = (await q(`SELECT * FROM skills ORDER BY tech DESC, pos, created_at`)).map(s => ({ id: s.id, key: s.key, name: pair(s.name_el, s.name_en), good: pair(s.good_el, s.good_en), safe: s.safe_el ? pair(s.safe_el, s.safe_en) : null, practice: s.practice || undefined, need: s.need, tech: s.tech, off: !!s.archived_at }));
+      const skills = (await q(`SELECT * FROM skills ORDER BY tech DESC, pos, created_at`)).map(s => ({ id: s.id, key: s.key, name: pair(s.name_el, s.name_en), good: pair(s.good_el, s.good_en), safe: s.safe_el ? pair(s.safe_el, s.safe_en) : null, practice: s.practice || undefined, levels: s.levels || undefined, need: s.need, tech: s.tech, off: !!s.archived_at }));
       /* rel: me, below (everything they may show), above (a name and a job title) or guest (the name of someone whose proof is in front of me) */
       const people = (await q(`SELECT id, name, title, manager, owner, key, lead_id AS lead, CASE WHEN id = mem() THEN 'me' WHEN id = ANY(below()) THEN 'below' ELSE 'above' END AS rel, left_at IS NOT NULL AS gone, email, user_id IS NOT NULL AS joined, invited_at AS invited, joined_at AS since FROM members${me.gone ? ' WHERE id = mem()' : ''} ORDER BY owner DESC, created_at, name`))
         .map(({ email, joined, invited, since, ...p }) => p.rel === 'above' ? p : me.manager ? { ...p, email, joined, invited, since } : { ...p, joined });
