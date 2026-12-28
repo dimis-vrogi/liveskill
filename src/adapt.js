@@ -4,7 +4,7 @@ import { cfg } from './config.js';
 import { on, Oops, json, sendJson, text } from './http.js';
 import { manager, who } from './company.js';
 import { ask, allow, research, web } from './ai.js';
-import { hider } from './hide.js';
+import { hider, everyone } from './hide.js';
 import { sectorName } from '../public/js/content.js';
 import { flat, bare } from '../public/js/words.js';
 
@@ -35,7 +35,7 @@ async function start(db, c) {
   const me = manager(c);
   if (!cfg.aiOn) throw new Oops(503, 'Το AI δεν έχει ρυθμιστεί ακόμη. Διαλέξτε από τις έτοιμες δεξιότητες ή γράψτε δικές σας.', 'AI is not set up yet. Pick from the ready skills, or write your own.', 'off');
   if (!me.ai) throw new Oops(403, 'Το AI είναι κλειστό στις ρυθμίσεις της εταιρείας.', 'AI is turned off in the company settings.', 'off');
-  const { names, list } = await db.tx(who(c), async q => ({ names: (await q(`SELECT name FROM members`)).map(x => x.name), list: await q(`SELECT name_el, name_en, tech FROM skills WHERE archived_at IS NULL ORDER BY pos`) }));
+  const { names, list } = await db.tx(who(c), async q => ({ names: (await everyone(q, c.me)).map(x => x.name), list: await q(`SELECT name_el, name_en, tech FROM skills WHERE archived_at IS NULL ORDER BY pos`) }));
   return { me, list, ...hider([...new Set([me.name, me.member_name, ...names].filter(Boolean))], me.company_name) };
 }
 const failed = () => new Oops(502, 'Το AI δεν απάντησε αυτή τη φορά. Δοκιμάστε ξανά ή συμπληρώστε τα μόνοι σας.', 'The AI did not answer this time. Try again, or fill it in yourself.', 'ai');

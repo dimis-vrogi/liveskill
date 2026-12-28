@@ -4,7 +4,7 @@ import { cfg } from './config.js';
 import { on, Oops, json, sendJson, text, id } from './http.js';
 import { ask, allow } from './ai.js';
 import { member, who } from './company.js';
-import { hider } from './hide.js';
+import { hider, everyone } from './hide.js';
 import { bare } from '../public/js/words.js';
 import { LEVELS, COURSES, tasksFor, sectorName } from '../public/js/content.js';
 
@@ -47,7 +47,7 @@ export function routes(db) {
     allow(me);
     const skill = b.skill ? id(b.skill) : null, days = b.mode === 'review' ? (+b.days === 7 ? 7 : 30) : 0;
     const question = b.mode === 'review' ? [`Πώς με βοήθησε η δουλειά μου ${days === 7 ? 'αυτή την εβδομάδα' : 'αυτόν τον μήνα'};`, `How did my work help me ${days === 7 ? 'this week' : 'this month'}?`][L] : b.mode === 'polish' ? ['Γράψ’ το πιο φυσικά', 'Make it read better'][L] : text(b.q, 400, 2, 'Γράψε την ερώτησή σου.', 'Write your question.');
-    const { f, names } = await db.tx(who(c), async q => ({ f: await facts(q, me, L, skill, days, b.mode ? '' : question), names: [...new Set([me.name, me.member_name, ...(await q(`SELECT name FROM members UNION SELECT by_name FROM proofs WHERE member_id = mem()`)).map(x => x.name)])].filter(Boolean) }));
+    const { f, names } = await db.tx(who(c), async q => ({ f: await facts(q, me, L, skill, days, b.mode ? '' : question), names: [...new Set([me.name, me.member_name, ...(await q(`SELECT by_name AS name FROM proofs WHERE member_id = mem()`)).concat(await everyone(q, me)).map(x => x.name)])].filter(Boolean) }));
     const { hide, bring } = hider(names, me.company_name);          /* names leave as {1}, {2} and come back in the answer */
     const task = b.mode === 'review' ? `Write a short progress review of the last ${days} days. For each skill they have a goal in or sent a proof for, say in one or two sentences how the work they sent helped that skill, naming the actual proof. Then give one next step. If they sent nothing, say so kindly and suggest one small proof.`
       : b.mode === 'polish' ? `Rewrite the text below so it reads naturally in the first person, for a CV or LinkedIn. Keep every fact, date and code such as {1}, and add nothing.\nTEXT\n${hide(text(b.text, 2500, 5))}` : `Answer this question from the employee.\nQUESTION\n${question}`;

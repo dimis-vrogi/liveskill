@@ -67,7 +67,7 @@ export async function openDb(url, dataDir) {
   const tx = (who, work) => link.use(async run => {
     await run('BEGIN; SET LOCAL search_path TO liveskill, public;' + role);
     try {
-      await run(`SELECT set_config('app.sys', $1, true), set_config('app.user', $2, true), set_config('app.member', $3, true), set_config('app.company', $4, true), set_config('app.manager', $5, true)`,
+      await run(`SELECT enter($1, $2, $3, $4, $5)`,
         [who === 'system' ? 'on' : '', who.user || '', who.member || '', who.company || '', who.manager ? 'on' : '']);
       const out = await work(wrap(run));
       await run('COMMIT');

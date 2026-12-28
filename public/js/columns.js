@@ -35,6 +35,7 @@ function meaning(h) {
   if (has(h, 'φυλασ', 'kept')) return 'kept';
   if (has(h, 'email', 'e mail', 'mail', 'ηλεκτρονικ', 'κινητ', 'τηλ', 'mobile', 'phone', 'cell', 'viber', 'επικοινων', 'contact')) return 'contact';
   if (has(h, 'πιστοποι', 'certif', 'licen')) return 'cert'; if (has(h, 'αδει', 'σεμιναρ', 'εκπαιδευσ', 'training', 'course')) return 'cert?';
+  if (has(h, 'προιστ', 'αναφερ', 'supervisor', 'reports', 'line manager', 'boss')) return 'lead';
   if (has(h, 'ονοματεπων', 'ονοματεπ', 'ον μο', 'ον νυμο', 'εργαζομεν', 'υπαλληλ', 'employee', 'full name', 'staff', 'worker', 'person') || (has(h, 'ονομα') && has(h, 'επων', 'επιθ'))) return 'name';
   if (has(h, 'επωνυμ', 'επιθετ', 'last name', 'surname', 'family name')) return 'last'; if (has(h, 'ονομα', 'first name', 'given name', 'name')) return 'first';
   if (has(h, 'θεση', 'ειδικοτητ', 'ρολο', 'επαγγελμ', 'job', 'title', 'role', 'position', 'trade')) return 'title';
@@ -81,7 +82,7 @@ export function guess(rows, { skills, certs, today }, forced) {
     if (head < 0) { for (const k of cols) if (!k.use && k.s.contacts >= k.s.filled / 2 && k.s.filled) k.use = 'contact'; const rest = cols.filter(k => !k.use && k.s.texts), days = cols.filter(k => k.s.dates && k.s.dates >= k.s.filled / 2); if (days.length) { days.at(-1).use = 'expires'; if (days[1]) days[0].use = 'issued'; if (rest.length) rest.at(-1).use = 'cert'; if (rest.length > 1) rest[0].use = 'title'; } else if (rest[0]) rest[0].use = 'title'; }
     if (head < 0 && uses('contact').length && uses('name').length) sure = true;
   }
-  for (const u of ['name', 'first', 'last', 'title']) uses(u).slice(1).forEach(k => { k.use = ''; });
+  for (const u of ['name', 'first', 'last', 'title', 'lead']) uses(u).slice(1).forEach(k => { k.use = ''; });
   if (!uses('cert').length) for (const k of cols) if (['issued', 'expires', 'kept'].includes(k.use)) k.use = '';
   return { head, sure: sure && (uses('name').length > 0 || uses('last').length > 0), cols: cols.map(k => ({ c: k.c, title: k.title || `${letter(k.c)}`, plain: !k.title, use: k.use, some: k.s.some, filled: k.s.filled })) };
 }
@@ -121,7 +122,7 @@ export function collect(sheets, now) {
           if (!old && gone.has(key)) { note(`${typed}: είναι στη λίστα «Έφυγαν». Αν επέστρεψε, πατήστε «Επέστρεψε» στη σελίδα «Άτομα» και ανεβάστε ξανά το αρχείο.`, `${typed} is on the “Left the company” list. If they are back, press “Came back” on the People page and upload the file again.`); before = null; continue; }
           p = (old && list.find(x => x.id === old.id)) || make(`${key}|${byName.get(key)?.length || 0}`, typed, old); byName.set(key, [...(byName.get(key) || []), p]);
         }
-        const t = (get(one('title'))?.t || '').slice(0, 60); if (t && !p.title) p.title = t;
+        const t = (get(one('title'))?.t || '').slice(0, 60); if (t && !p.title) p.title = t; const l = nameOf(get(one('lead'))?.t); if (l && !p.lead) p.lead = l;
         if (email && !p.email) {
           const other = byContact.get(email) || (taken.get(email)?.id !== p.id ? taken.get(email) : null);
           if (other && other !== p) note(`${typed}: το ${email} το έχει ήδη: ${other.name}. Μπαίνει χωρίς αυτό.`, `${typed}: ${email} already belongs to ${other.name}, so it is left out.`); else { p.email = email; byContact.set(email, p); }
@@ -144,7 +145,13 @@ export function collect(sheets, now) {
   }
 
   /* ---------- compared with what LiveSkill already has ---------- */
+  const all = [...now.people.filter(p => !p.gone && p.rel !== 'above' && p.rel !== 'guest'), ...list.filter(p => p.fresh)];
   for (const p of list) {
+    if (p.lead) {                                         /* the name of whoever is above, in LiveSkill already or in this file */
+      const hits = all.filter(x => nameKey(x.name) === nameKey(p.lead)), old = now.people.find(x => x.id === p.id), was = old && now.people.find(x => x.id === old.lead);
+      if (hits.length !== 1) notes.push({ sheet: '', row: 0, text: hits.length ? [`${p.name}: υπάρχουν ${hits.length} άτομα με το όνομα «${p.lead}». Βάλτε εσείς σε ποιον αναφέρεται.`, `${p.name}: there are ${hits.length} people called “${p.lead}”. Set who they report to yourself.`] : [`${p.name}: δεν βρήκαμε τον προϊστάμενο «${p.lead}». Θα αναφέρεται σε εσάς.`, `${p.name}: we did not find “${p.lead}”. They will report to you.`] });
+      else if (hits[0] !== p && (!p.id || hits[0].id !== p.id) && !old?.owner && nameKey(was?.name || '') !== nameKey(p.lead)) p.newLead = hits[0].name;
+    }
     if (p.fresh || !p.title || bare(p.title) === bare(p.was.title)) p.newTitle = p.fresh ? p.title : ''; else p.newTitle = p.title;
     p.newEmail = p.fresh ? p.email : !p.joined && p.email && p.email !== p.was.email ? p.email : '';
     for (const c of p.certs) {
@@ -153,7 +160,7 @@ export function collect(sheets, now) {
       if (c.what === 'older') notes.push({ sheet: '', row: 0, text: [`${p.name}, ${c.name}: το LiveSkill έχει ήδη νεότερη λήξη, άρα δεν αλλάζει.`, `${p.name}, ${c.name}: LiveSkill already has a later expiry date, so it stays.`] });
     }
     p.changes = Object.fromEntries(Object.entries(p.levels).filter(([s, n]) => (now.start[p.id]?.[s] ?? null) !== n));
-    p.todo = p.fresh || !!p.newTitle || !!p.newEmail || p.certs.some(c => c.what === 'new' || c.what === 'renew') || Object.keys(p.changes).length > 0;
+    p.todo = p.fresh || !!p.newLead || !!p.newTitle || !!p.newEmail || p.certs.some(c => c.what === 'new' || c.what === 'renew') || Object.keys(p.changes).length > 0;
   }
   return { people: list, notes };
 }

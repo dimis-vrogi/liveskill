@@ -57,8 +57,12 @@ Every setting is explained in `.env.example`.
 These rules live in the database itself (`src/migrations/001-start.sql`), not only in the code of the website, and the tests try to break them.
 
 - A company never reads another company's data.
-- A manager sees confirmed skills, all goals and certificates. Never the coach, the streaks, what was suggested to someone, their own plan, or a proof that was not confirmed.
-- The company's plan is seen by its managers.
+- Everyone has one person above them (`members.lead_id`), up to the employer who created the company. A person sees the confirmed skills, goals and certificates of the people below them, and of nobody else. Upwards they get a name and a job title, sideways nothing.
+- The employer sees everyone and is the only one who adds, moves and removes people and changes the company. The employer can give a partner or HR person the same access (`members.manager`), except to the employer's own record.
+- Nobody above sees the coach, the streaks, what was suggested to someone, their own plan, or a proof that was not confirmed.
+- A proof can be sent by name to someone above. Otherwise it goes to whoever has the level, and the sender is not told who they are.
+- The company's plan is seen by the employer.
+- All of this is in `src/migrations/007-hierarchy.sql`, as row rules of the database, and is tested in `test/10-hierarchy.test.js`.
 - A waiting proof is seen by its sender and by the colleague who can confirm it.
 - Nobody confirms their own proof, and nobody confirms a level they do not have.
 
@@ -91,13 +95,13 @@ Payments. There is no price on the website, and a charge is agreed in writing wi
 
 ## Calendar links and recovery codes
 
-`src/calendar.js` gives each person a private address (`/cal/....ics`) that Google Calendar, Outlook or Apple Calendar reads: open goals, team goals, certificate dates and the steps of their plan. Managers can also have one for the whole company. Only a fingerprint of the address is stored, and it stops when the person leaves, stops being a manager, or makes a new one.
+`src/calendar.js` gives each person a private address (`/cal/....ics`) that Google Calendar, Outlook or Apple Calendar reads: open goals, team goals, certificate dates and the steps of their plan. Whoever has people below can also have one for them. Only a fingerprint of the address is stored, and it stops when the person leaves, has nobody below any more, or makes a new one.
 
 A recovery code (Account page) lets someone back in at `/recover` without email. It works once.
 
 ## One person's page
 
-Every name on the company side opens `/app/person/<id>`: skills, open and finished goals, certificates, what was confirmed and by whom, and the jobs that stop when this person is away. It says at the bottom what the manager does not see. The employee can open the same page about themselves at `/app/seen`, "What your company sees". Both are drawn by `facts` in `public/js/person.js`, so they cannot differ.
+Every name on the company side opens `/app/person/<id>`: skills, open and finished goals, certificates, what was confirmed and by whom, and the jobs that stop when this person is away. It says at the bottom what the manager does not see. The employee can open the same page about themselves at `/app/seen`, "What those above you see". Both are drawn by `facts` in `public/js/person.js`, so they cannot differ.
 
 ## Suggestions and the plan
 

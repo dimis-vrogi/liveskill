@@ -41,12 +41,11 @@ export async function daily(db) {
       const step = STEPS.filter(s => c.days <= s).at(-1); if (step === undefined) continue;
       if (!await q.count(`INSERT INTO cert_reminders (cert_id, expires, days) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [c.id, c.expires, step])) continue;
       await tell(q, [c.member_id], 'cert', { key: `cert ${c.id} ${c.expires} ${step}`, name: c.name, renew: c.renew, days: c.days, date: nice(c.expires), path: '/app/certs' });
-      (bosses[c.company_id] ??= []).push({ person: c.person, name: c.name, date: nice(c.expires) });
+      for (const b of await q.val(`SELECT above_of($1)`, [c.member_id])) (bosses[b] ??= { company: c.company_id, list: [] }).list.push({ person: c.person, name: c.name, date: nice(c.expires) });
     }
     const day = await q.val(`SELECT today()`);
-    for (const [company, list] of Object.entries(bosses)) {
-      const ids = (await q(`SELECT id FROM members WHERE company_id = $1 AND manager AND left_at IS NULL AND user_id IS NOT NULL`, [company])).map(r => r.id);
-      if (ids.length) await tell(q, ids, 'certs', { key: `certs ${company} ${day}`, rows: list.slice(0, 20), path: '/app/certificates' });
+    for (const [boss, { company, list }] of Object.entries(bosses)) {      /* each one hears only about the people below them */
+      await tell(q, [boss], 'certs', { key: `certs ${company} ${day}`, rows: list.slice(0, 20), path: '/app/certificates' });
     }
   });
   /* a proof that waits: remind the colleague after three days, tell the sender after seven */

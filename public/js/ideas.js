@@ -4,7 +4,7 @@
 import { COURSES } from './content.js';
 import { suggest, world, hows, named, WANTS } from './suggest.js';
 import { linkList } from './more.js';
-import { S, D, $, t, L, H, esc, icon, many, plus, iso, gap, date, me, mine, skill, lvl, openGoals, own, track, only, chip, head, btn, dot, flat, api, fresh } from './core.js';
+import { S, D, $, t, L, H, esc, icon, many, plus, iso, gap, date, me, mine, skill, lvl, openGoals, own, track, only, chip, head, btn, dot, flat, api, fresh, count } from './core.js';
 
 const st = side => (S.sug ??= {})[side] ??= {};
 const live = () => D().on.ai && D().co.ai && !me().gone, may = side => live() && (side === 'co' || me().aiOk || D().co.sandbox);
@@ -48,7 +48,7 @@ function skillRow(x, i, side, months, brief) {
     return what(label(H(x.name), chip('wait', t('Νέα', 'New'))), co ? btn(t('Προσθήκη στη λίστα', 'Add to the list'), 'addskill', `data-i="${i}"`, 'small', 'plus') : asked ? chip('', t('Προτάθηκε', 'Suggested')) : btn(t('Πρότεινέ τη', 'Suggest it'), 'wish', `data-i="${i}"`, 'line small'), more && `<p class="small mut">${more}</p>`);
   }
   if (co) {
-    const have = Object.values(D().can[s.id] || {}).filter(n => n >= 2).length, g = D().teamGoals.find(g => g.s === s.id && !g.reached), ok = have >= s.need;
+    const have = count(s.id, 2), g = D().teamGoals.find(g => g.s === s.id && !g.reached), ok = have >= s.need;
     return what(label(H(s.name), fresh() ? chip('plain', t('Χωρίς επίπεδα', 'No levels yet')) : chip(ok ? '' : 'bad', `${have}/${s.need}`)), g ? chip('plain', t(`Ομαδικός στόχος έως ${date(g.due)}`, `Team goal by ${date(g.due)}`)) : btn(t('Ομαδικός στόχος', 'Team goal'), 'dialog', `data-v="teamgoal" data-s="${s.id}" data-days="${months * 30}"`, ok ? 'line small' : 'small'));
   }
   const n = lvl(mine(), s.id) ?? 0, g = openGoals(mine()).find(g => g.s === s.id);

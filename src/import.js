@@ -2,7 +2,7 @@
    The browser reads the file. Only the rows that the manager approved arrive here, and they are saved all together or not at all. */
 import crypto from 'node:crypto';
 import { on, Oops, json, send, sendJson, limit, text, whole, id, notFound } from './http.js';
-import { opened, manager, who } from './company.js';
+import { opened, manager, who, UNDER, treeRule } from './company.js';
 import { login } from './auth.js';
 import { certOf } from './work.js';
 import { template } from './template.js';
@@ -18,11 +18,11 @@ export function routes(db) {
     if (!rows.length || rows.length > 300) throw new Oops(400, 'Ένα αρχείο μπορεί να φέρει από 1 έως 300 άτομα.', 'A file can bring in between 1 and 300 people.', 'many');
     const people = rows.map(r => {
       const name = text(r?.name, 80, 2, 'Κάθε άτομο χρειάζεται όνομα.', 'Every person needs a name.');
-      return of(name, () => ({ id: r.id ? id(r.id) : null, name, title: text(r.title, 60), email: r.email ? login(r.email) : null, certs: some(r.certs, 80).map(x => certOf(x || {})), levels: Object.entries(r.levels || {}).slice(0, 80).map(([k, n]) => [k, whole(n, 0, 3)]) }));
+      return of(name, () => ({ id: r.id ? id(r.id) : null, name, title: text(r.title, 60), lead: text(r.lead, 80), email: r.email ? login(r.email) : null, certs: some(r.certs, 80).map(x => certOf(x || {})), levels: Object.entries(r.levels || {}).slice(0, 80).map(([k, n]) => [k, whole(n, 0, 3)]) }));
     });
 
     const out = await db.tx(who(c), async q => {
-      const team = new Map((await q(`SELECT id, name, title, email, user_id FROM members WHERE left_at IS NULL`)).map(m => [m.id, m])), fresh = people.filter(p => !p.id), said = [];
+      const team = new Map((await q(`SELECT id, name, title, email, user_id FROM members WHERE left_at IS NULL AND ${UNDER}`)).map(m => [m.id, m])), fresh = people.filter(p => !p.id), said = [];
       for (const p of people) if (p.id && !team.has(p.id)) throw notFound();
       if (team.size + fresh.length > 300) throw new Oops(400, `Μια εταιρεία χωρά έως 300 άτομα. Έχετε ήδη ${team.size}.`, `A company holds up to 300 people. You already have ${team.size}.`, 'many');
 
@@ -37,6 +37,16 @@ export function routes(db) {
       if (fresh.length) {
         await q(`INSERT INTO members (id, company_id, name, title, email) SELECT x.id, $1, x.name, x.title, x.email FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[]) AS x(id, name, title, email)`, [me.company, fresh.map(p => p.id), fresh.map(p => p.name), fresh.map(p => p.title), fresh.map(p => p.email)]);
         const names = fresh.map(p => p.name).join(', '); said.push([`${fresh.length === 1 ? 'Νέο άτομο' : 'Νέα άτομα'} από Excel: ${names}`, `${fresh.length === 1 ? 'New person' : 'New people'} from Excel: ${names}`]);
+      }
+
+      /* who is above whom, by name: someone who was already here, or somebody else in the same file */
+      const key = x => bare(x).split(' ').sort().join(' ');
+      if (people.some(p => p.lead)) {
+        const all = await q(`SELECT id, name, lead_id, owner FROM members WHERE left_at IS NULL AND ${UNDER}`);
+        for (const p of people.filter(p => p.lead)) {
+          const to = all.filter(m => key(m.name) === key(p.lead)), own = all.find(m => m.id === p.id); if (to.length !== 1 || !own || own.owner || own.id === me.member || to[0].id === own.id || to[0].id === own.lead_id) continue;
+          await q(`UPDATE members SET lead_id = $2 WHERE id = $1`, [p.id, to[0].id]); said.push([`${p.name}: αναφέρεται πλέον σε: ${to[0].name}`, `${p.name} now reports to ${to[0].name}`]); if (!fresh.includes(p)) changed++;
+        }
       }
 
       /* certificates: a later expiry date renews the one with the same name */
@@ -73,7 +83,7 @@ export function routes(db) {
       if (sum.length) { said.push([`Εισαγωγή από Excel: ${sum.map(x => many(x[0], x[1], x[2])).join(', ')}`, `Import from Excel: ${sum.map(x => many(x[0], x[3], x[4])).join(', ')}`]);
         await q(`INSERT INTO history (company_id, actor, text_el, text_en) SELECT $1, $2, x.el, x.en FROM unnest($3::text[], $4::text[]) AS x(el, en)`, [me.company, me.member_name, said.map(x => x[0].slice(0, 900)), said.map(x => x[1].slice(0, 900))]); }
       return { people: fresh.length, changed, certs: add.length, renewed, levels: levels.length, skills: born };
-    });
+    }).catch(treeRule);
     sendJson(c.req, c.res, out);
   });
 
@@ -81,7 +91,7 @@ export function routes(db) {
   on('GET /api/import/template', async c => {
     const me = manager(c); limit(`template ${me.user}`, 60, 60); const L = me.lang === 'en' ? 1 : 0;
     const file = await db.tx(who(c), async q => template(L, {
-      type: me.type, usual: me.certs, company: me.company_name, people: await q(`SELECT id, name, title, email FROM members WHERE left_at IS NULL ORDER BY owner DESC, created_at, name`), skills: await q(`SELECT id, name_el, name_en, tech FROM skills WHERE archived_at IS NULL ORDER BY tech DESC, pos, created_at`),
+      type: me.type, usual: me.certs, company: me.company_name, people: await q(`SELECT id, name, title, email, (SELECT name FROM members x WHERE x.id = m.lead_id) AS lead FROM members m WHERE left_at IS NULL AND ${UNDER} ORDER BY owner DESC, created_at, name`), skills: await q(`SELECT id, name_el, name_en, tech FROM skills WHERE archived_at IS NULL ORDER BY tech DESC, pos, created_at`),
       levels: await q(`SELECT member_id, skill_id, start FROM levels WHERE start IS NOT NULL`), certs: await q(`SELECT c.name, c.issued, c.expires, c.kept, m.name AS person FROM certs c JOIN members m ON m.id = c.member_id WHERE c.removed_at IS NULL AND m.left_at IS NULL ORDER BY m.name, c.name`),
     }));
     const name = ['LiveSkill ομάδα', 'LiveSkill team'][L];

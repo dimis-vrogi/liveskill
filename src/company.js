@@ -14,6 +14,12 @@ export function active(c) { const me = member(c); if (me.gone) throw new Oops(40
 export function manager(c) { const me = active(c); if (!me.manager) throw noRight(); return me; }
 /* a company that nobody has activated yet looks around, but does not add people */
 export function opened(c) { const me = manager(c); if (!me.active) throw new Oops(403, 'Θα προσθέσετε άτομα μόλις ενεργοποιηθεί η εταιρεία σας. Μέχρι τότε δείτε πώς δουλεύει με τη φανταστική ομάδα.', 'You can add people as soon as your company is activated. Until then, see how it works with the invented team.', 'inactive'); return me; }
+/* the rows of whoever is asking and of the people below them (see migrations/007-hierarchy.sql) */
+export const UNDER = `(id = mem() OR id = ANY(below()))`;
+export const treeRule = e => {
+  if (e.code === 'LS005') throw new Oops(400, 'Δεν γίνεται να αναφέρεται σε κάποιον που είναι κάτω από αυτόν.', 'A person cannot report to someone who is below them.', 'circle');
+  if (e.code === 'LS004') throw new Oops(403, 'Αυτό το αλλάζει μόνο ο εργοδότης.', 'Only the employer changes this.', 'right'); if (e.code === 'LS003') throw notFound(); throw e;
+};
 export const note = (q, me, el, en) => q(`INSERT INTO history (company_id, actor, text_el, text_en) VALUES ($1, $2, $3, $4)`, [me.company, me.member_name, el, en]);
 
 /* ---------- skills that a manager adds ---------- */
@@ -107,40 +113,45 @@ export function routes(db) {
     const me = opened(c);
     const b = await json(c.req), rows = Array.isArray(b.people) ? b.people : [b];
     if (!rows.length || rows.length > 150) throw new Oops(400, 'Προσθέστε από 1 έως 150 άτομα τη φορά.', 'Add between 1 and 150 people at a time.', 'many');
-    const clean = rows.map(r => ({ name: text(r.name, 80, 2, 'Κάθε άτομο χρειάζεται όνομα.', 'Every person needs a name.'), title: text(r.title, 60), email: r.email ? login(r.email) : null }));
+    const clean = rows.map(r => ({ name: text(r.name, 80, 2, 'Κάθε άτομο χρειάζεται όνομα.', 'Every person needs a name.'), title: text(r.title, 60), email: r.email ? login(r.email) : null, lead: r.lead ? id(r.lead) : null }));
     const ids = await db.tx(who(c), async q => {
-      const n = await q.val(`SELECT count(*) FROM members WHERE left_at IS NULL`); if (n + clean.length > 300) throw new Oops(400, 'Μια εταιρεία χωρά έως 300 άτομα.', 'A company holds up to 300 people.', 'many');
-      const have = new Set((await q(`SELECT lower(email) AS e FROM members WHERE left_at IS NULL AND email IS NOT NULL`)).map(r => r.e)), out = [];
+      const n = await q.sys(s => s.val(`SELECT count(*) FROM members WHERE left_at IS NULL AND company_id = $1`, [me.company])); if (n + clean.length > 300) throw new Oops(400, 'Μια εταιρεία χωρά έως 300 άτομα.', 'A company holds up to 300 people.', 'many');
+      const have = new Set((await q.sys(s => s(`SELECT lower(email) AS e FROM members WHERE left_at IS NULL AND email IS NOT NULL AND company_id = $1`, [me.company]))).map(r => r.e)), out = [];
       for (const p of clean) {
         if (p.email && have.has(p.email)) throw new Oops(409, `Το ${p.email} υπάρχει ήδη στην ομάδα.`, `${p.email} is already in the team.`, 'twice');
         if (p.email) have.add(p.email);
-        const m = await q.val(`INSERT INTO members (company_id, name, title, email) VALUES ($1, $2, $3, $4) RETURNING id`, [me.company, p.name, p.title, p.email]); out.push(m);
+        const m = await q.val(`INSERT INTO members (company_id, name, title, email, lead_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [me.company, p.name, p.title, p.email, p.lead]); out.push(m);
       }
       await note(q, me, clean.length === 1 ? `Νέο άτομο: ${clean[0].name}` : `Προστέθηκαν ${clean.length} άτομα`, clean.length === 1 ? `New person: ${clean[0].name}` : `${clean.length} people added`);
       return out;
-    });
+    }).catch(treeRule);
     sendJson(c.req, c.res, { ids });
   });
   on('POST /api/people/:id', async c => {
     const me = manager(c), b = await json(c.req), pid = id(c.p.id);
     await db.tx(who(c), async q => {
-      const p = await q.one(`SELECT * FROM members WHERE id = $1`, [pid]); if (!p) throw notFound();
+      const p = await q.one(`SELECT * FROM members WHERE id = $1 AND ${UNDER}`, [pid]); if (!p) throw notFound();
       const name = b.name === undefined ? p.name : text(b.name, 80, 2, 'Γράψτε το όνομα.', 'Enter the name.'), title = b.title === undefined ? p.title : text(b.title, 60);
       const email = b.email === undefined || p.user_id ? p.email : (b.email ? login(b.email) : null);
       let boss = p.manager;
       if (b.manager !== undefined && !!b.manager !== p.manager) {
-        if (p.owner) throw new Oops(400, 'Ο υπεύθυνος του λογαριασμού είναι πάντα διαχειριστής.', 'The account owner is always a manager.', 'owner');
-        boss = !!b.manager; await note(q, me, boss ? `${p.name}: μπορεί πλέον να βλέπει τη σελίδα της εταιρείας` : `${p.name}: δεν βλέπει πια τη σελίδα της εταιρείας`, boss ? `${p.name} can now see the company page` : `${p.name} can no longer see the company page`);
+        if (p.owner) throw new Oops(400, 'Ο εργοδότης έχει πάντα πλήρη πρόσβαση.', 'The employer always has full access.', 'owner'); if (!me.owner) throw noRight();
+        boss = !!b.manager; await note(q, me, boss ? `${p.name}: απέκτησε πλήρη πρόσβαση στην εταιρεία` : `${p.name}: δεν έχει πια πλήρη πρόσβαση στην εταιρεία`, boss ? `${p.name} now has full access to the company` : `${p.name} no longer has full access to the company`);
       }
-      await q(`UPDATE members SET name = $2, title = $3, email = $4, manager = $5 WHERE id = $1`, [pid, name, title, email, boss]);
-    });
+      let lead = p.lead_id;
+      if (b.lead !== undefined && !p.owner && id(b.lead) !== lead) {
+        lead = id(b.lead); const to = await q.one(`SELECT name FROM members WHERE id = $1 AND left_at IS NULL`, [lead]); if (!to) throw notFound(); if (pid === me.member) throw noRight();
+        await note(q, me, `${p.name}: αναφέρεται πλέον σε: ${to.name}`, `${p.name} now reports to ${to.name}`);
+      }
+      await q(`UPDATE members SET name = $2, title = $3, email = $4, manager = $5, lead_id = $6 WHERE id = $1`, [pid, name, title, email, boss, lead]);
+    }).catch(treeRule);
     sendJson(c.req, c.res);
   });
   /* Starting levels: the company's own estimate before there is any proof. null means "not part of the job". */
-  on('POST /api/people/:id/levels', async c => {
-    const me = manager(c), b = await json(c.req), pid = id(c.p.id), set = Object.entries(b.levels || {}).slice(0, 80);
+  on('POST /api/people/:id/levels', async c => {        /* whoever is above, or the employer for themselves */
+    const me = active(c), b = await json(c.req), pid = id(c.p.id), set = Object.entries(b.levels || {}).slice(0, 80);
     await db.tx(who(c), async q => {
-      const p = await q.one(`SELECT name FROM members WHERE id = $1 AND left_at IS NULL`, [pid]); if (!p) throw notFound();
+      const p = await q.one(`SELECT name FROM members WHERE id = $1 AND left_at IS NULL AND ${UNDER}`, [pid]); if (!p) throw me.manager ? notFound() : noRight(); if (pid === me.member && !me.manager) throw noRight();
       const said = [[], []];
       for (const [sid, v] of set) {
         const s = await q.one(`SELECT id, name_el, name_en FROM skills WHERE id = $1 AND archived_at IS NULL`, [id(sid)]); if (!s) throw notFound();
@@ -158,7 +169,7 @@ export function routes(db) {
     const me = manager(c), b = await json(c.req), pid = id(c.p.id); limit(`invite ${me.company}`, 300, 1440);
     if (me.sandbox) throw new Oops(400, 'Στη δοκιμή δεν στέλνονται προσκλήσεις.', 'The trial team does not send invitations.', 'sandbox');
     const out = await db.system(async q => {
-      const p = await q.one(`SELECT m.*, u.email AS user_email FROM members m LEFT JOIN users u ON u.id = m.user_id WHERE m.id = $1 AND m.company_id = $2 AND m.left_at IS NULL`, [pid, me.company]); if (!p) throw notFound();
+      const p = await q.one(`SELECT m.*, u.email AS user_email FROM members m LEFT JOIN users u ON u.id = m.user_id WHERE m.id = $1 AND m.company_id = $2 AND m.left_at IS NULL AND (m.id = $3 OR m.id = ANY(below_of($3, true)))`, [pid, me.company, me.member]); if (!p) throw notFound();
       if (p.user_id && p.user_email) throw new Oops(400, 'Έχει ήδη μπει. Αν ξέχασε τον κωδικό, τον αλλάζει από τη σελίδα σύνδεσης.', 'This person already joined. A forgotten password is changed from the sign-in page.', 'joined');
       if (b.mail) {
         if (!cfg.mailOn) throw new Oops(503, 'Τα email δεν έχουν ρυθμιστεί. Αντιγράψτε τον σύνδεσμο.', 'Email is not set up. Copy the link instead.', 'mail');
@@ -176,8 +187,8 @@ export function routes(db) {
   on('POST /api/people/:id/leave', async c => {         /* left the company: keeps the record, loses the company's pages */
     const me = manager(c), pid = id(c.p.id);
     await db.tx(who(c), async q => {
-      const p = await q.one(`SELECT name, owner FROM members WHERE id = $1 AND left_at IS NULL`, [pid]); if (!p) throw notFound();
-      if (p.owner) throw new Oops(400, 'Ο υπεύθυνος του λογαριασμού δεν μπορεί να αφαιρεθεί.', 'The account owner cannot be removed.', 'owner');
+      const p = await q.one(`SELECT name, owner FROM members WHERE id = $1 AND left_at IS NULL AND ${UNDER}`, [pid]); if (!p) throw notFound();
+      if (p.owner) throw new Oops(400, 'Ο εργοδότης δεν μπορεί να αφαιρεθεί.', 'The employer cannot be removed.', 'owner');
       await q(`UPDATE members SET left_at = now(), manager = false WHERE id = $1`, [pid]); await note(q, me, `${p.name}: έφυγε από την εταιρεία`, `${p.name} left the company`);
       await q.sys(async s => {
         await s(`DELETE FROM tokens WHERE member_id = $1`, [pid]); await s(`DELETE FROM ext_users WHERE member_id = $1`, [pid]);
@@ -189,15 +200,15 @@ export function routes(db) {
   });
   on('POST /api/people/:id/back', async c => {
     const me = manager(c), pid = id(c.p.id);
-    await db.tx(who(c), async q => { const p = await q.one(`UPDATE members SET left_at = NULL WHERE id = $1 AND left_at IS NOT NULL RETURNING name`, [pid]); if (!p) throw notFound(); await note(q, me, `${p.name}: επέστρεψε στην εταιρεία`, `${p.name} came back to the company`); });
+    await db.tx(who(c), async q => { const p = await q.one(`UPDATE members SET left_at = NULL WHERE id = $1 AND left_at IS NOT NULL AND ${UNDER} RETURNING name`, [pid]); if (!p) throw notFound(); await note(q, me, `${p.name}: επέστρεψε στην εταιρεία`, `${p.name} came back to the company`); });
     sendJson(c.req, c.res);
   });
   on('POST /api/people/:id/delete', async c => {        /* remove a person who never joined, e.g. added by mistake */
     const me = manager(c), pid = id(c.p.id);
     await db.tx(who(c), async q => {
-      const p = await q.one(`SELECT name, user_id, owner FROM members WHERE id = $1`, [pid]); if (!p) throw notFound();
+      const p = await q.one(`SELECT name, user_id, owner, lead_id FROM members WHERE id = $1 AND ${UNDER}`, [pid]); if (!p) throw notFound();
       if (p.user_id || p.owner || await q.one(`SELECT 1 FROM proofs WHERE member_id = $1`, [pid])) throw new Oops(400, 'Έχει ήδη μπει στην εταιρεία. Επιλέξτε «Έφυγε», ώστε να μείνει το αρχείο.', 'This person already joined. Choose “Left the company” so the record stays.', 'joined');
-      await q.sys(s => s(`DELETE FROM members WHERE id = $1`, [pid])); await note(q, me, `Διαγράφηκε από τη λίστα: ${p.name}`, `Removed from the list: ${p.name}`);
+      await q.sys(async s => { await s(`UPDATE members SET lead_id = $2 WHERE lead_id = $1`, [pid, p.lead_id]); await s(`DELETE FROM members WHERE id = $1`, [pid]); }); await note(q, me, `Διαγράφηκε από τη λίστα: ${p.name}`, `Removed from the list: ${p.name}`);
     });
     sendJson(c.req, c.res);
   });
@@ -224,7 +235,7 @@ export function routes(db) {
     const me = manager(c); limit(`export ${me.company}`, 10, 60);
     const data = await db.tx(who(c), async q => ({
       company: await q.one(`SELECT name, type, sector, certs, created_at FROM companies`), exported_at: new Date().toISOString(),
-      people: await q(`SELECT id, name, title, email, manager, joined_at, left_at FROM members ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, need, tech, archived_at FROM skills ORDER BY pos`),
+      people: await q(`SELECT id, name, title, email, lead_id AS reports_to, manager AS full_access, joined_at, left_at FROM members WHERE ${UNDER} ORDER BY name`), skills: await q(`SELECT id, name_el, name_en, good_el, good_en, safe_el, safe_en, practice, need, tech, archived_at FROM skills ORDER BY pos`),
       levels: await q(`SELECT member_id, skill_id, start, proof, level FROM levels`),
       confirmed_proofs: await q(`SELECT id, member_id, skill_id, kind, level, note, ref, link, sent_at, state, by_name, by_title, outside, answered_at, feedback, void_name, void_at, void_reason FROM proofs WHERE state IN ('ok', 'void') ORDER BY sent_at`),
       goals: await q(`SELECT member_id, skill_id, level, due, how, created_at, reached_at, dropped_at FROM goals`), team_goals: await q(`SELECT skill_id, people, level, due, reached_at, dropped_at FROM team_goals`),

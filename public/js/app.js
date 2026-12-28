@@ -1,5 +1,5 @@
 /* Starts the app: which page to show, what every button does, and keeping the page up to date. */
-import { S, D, $, $$, t, L, H, esc, icon, many, me, mine, skill, person, team, forMe, at, gap, api, toast, save, remember, dot, flat } from './core.js';
+import { S, D, $, $$, t, L, H, esc, icon, many, me, mine, skill, person, team, forMe, at, gap, api, toast, save, remember, dot, flat, staff, under, boss, leads, above } from './core.js';
 import { kindOf } from './content.js';
 import { sectorSeen, sectorOf, lookSector, chosen, lookSkill, skillValues, sift, isOurs, keepLook, tickLook } from './more.js';
 import { ME } from './me.js';
@@ -18,29 +18,29 @@ const PAGES = {
   progress: { side: 'me', icon: 'line', name: ['Πρόοδος', 'Progress'] }, coach: { side: 'me', icon: 'talk', name: ['Προπονητής', 'Coach'] }, certs: { side: 'me', icon: 'card', name: ['Πιστοποιητικά', 'Certificates'] },
   account: { side: 'me', icon: 'me', name: ['Λογαριασμός', 'Account'], quiet: 1 },
   home: { side: 'co', icon: 'home', name: ['Αρχική', 'Dashboard'] }, dates: { side: 'co', icon: 'cal', name: ['Ημερολόγιο', 'Calendar'] },
-  team: { side: 'co', icon: 'people', name: ['Ομάδα', 'Team'] }, confirm: { side: 'co', icon: 'tick', name: ['Επιβεβαιώσεις', 'Confirmations'] }, 'team-goals': { side: 'co', icon: 'flag', name: ['Στόχοι', 'Goals'] }, advice: { side: 'co', icon: 'spark', name: ['Προτάσεις', 'Suggestions'] },
-  certificates: { side: 'co', icon: 'card', name: ['Πιστοποιητικά', 'Certificates'] }, audit: { side: 'co', icon: 'file', name: ['Φάκελος ελέγχου', 'Audit file'] }, 'skill-list': { side: 'co', icon: 'tune', name: ['Λίστα δεξιοτήτων', 'Skill list'] },
-  people: { side: 'co', icon: 'people', name: ['Άτομα', 'People'] }, settings: { side: 'co', icon: 'gear', name: ['Ρυθμίσεις', 'Settings'] },
-  person: { side: 'co', icon: 'me', name: ['Εργαζόμενος', 'Employee'], quiet: 1, up: 'people' }, import: { side: 'co', icon: 'sheet', name: ['Εισαγωγή από Excel', 'Import from Excel'], quiet: 1, up: 'people' },
-  seen: { side: 'me', icon: 'eye', name: ['Τι βλέπει η εταιρεία', 'What your company sees'], quiet: 1, up: 'skills' },
+  team: { side: 'co', icon: 'sheet', name: ['Ποιος κάνει τι', 'Who does what'] }, confirm: { side: 'co', icon: 'tick', name: ['Επιβεβαιώσεις', 'Confirmations'] }, 'team-goals': { side: 'co', icon: 'flag', name: ['Στόχοι', 'Goals'] }, advice: { side: 'co', top: 1, icon: 'spark', name: ['Προτάσεις', 'Suggestions'] },
+  certificates: { side: 'co', icon: 'card', name: ['Πιστοποιητικά', 'Certificates'] }, audit: { side: 'co', top: 1, icon: 'file', name: ['Φάκελος ελέγχου', 'Audit file'] }, 'skill-list': { side: 'co', top: 1, firm: 1, icon: 'tune', name: ['Λίστα δεξιοτήτων', 'Skill list'] },
+  people: { side: 'co', icon: 'people', name: ['Ιεραρχία', 'Hierarchy'] }, settings: { side: 'co', top: 1, firm: 1, icon: 'gear', name: ['Ρυθμίσεις', 'Settings'] },
+  person: { side: 'co', icon: 'me', name: ['Εργαζόμενος', 'Employee'], quiet: 1, up: 'people' }, import: { side: 'co', top: 1, icon: 'sheet', name: ['Εισαγωγή από Excel', 'Import from Excel'], quiet: 1, up: 'people' },
+  seen: { side: 'me', icon: 'eye', name: ['Τι βλέπουν οι από πάνω', 'What those above you see'], quiet: 1, up: 'skills' },
   summary: { side: 'me', icon: 'line', name: ['Σύνοψη εξαμήνου', 'Six-month summary'], quiet: 1 }, admin: { side: 'me', icon: 'team', name: ['Χρήση', 'Use'], quiet: 1 },
 };
 /* pages that belong together share one place in the menu, and tabs at the top. The first one opens */
-const GROUPS = [['team', 'people', 'skill-list'], ['team-goals', 'advice', 'dates'], ['certificates', 'audit'], ['skills', 'progress'], ['goals', 'calendar'], ['coach', 'ideas']];
+const GROUPS = [['team'], ['people'], ['skill-list'], ['team-goals', 'advice', 'dates'], ['certificates', 'audit'], ['skills', 'progress'], ['goals', 'calendar'], ['coach', 'ideas']];
 const TAB = { team: ['Πίνακας', 'Table'], 'team-goals': ['Στόχοι', 'Goals'], certificates: ['Λήξεις', 'Expiry dates'], skills: ['Το αρχείο σου', 'Your record'], coach: ['Ρώτα', 'Ask'] };
-const groupOf = k => GROUPS.find(g => g.includes(PAGES[k].up || k)) || [k], open_ = k => D().co && (!me().gone || GONE.includes(k));
+const groupOf = k => GROUPS.find(g => g.includes(PAGES[k].up || k)) || [k], open_ = k => D().co && (PAGES[k].side === 'me' ? !me().gone || GONE.includes(k) : leads() && (!PAGES[k].top || boss()));
 const tabs = k => { const g = groupOf(k).filter(open_); return g.length > 1 && !PAGES[k].up ? `<nav class="subnav no-print" aria-label="${t('Σε αυτή την ενότητα', 'In this section')}">${g.map(x => `<a href="/app/${x}" ${x === k ? 'aria-current="page"' : ''}>${H(TAB[x] || PAGES[x].name)}</a>`).join('')}</nav>` : ''; };
-pageList.get = () => S.D?.co ? Object.entries(PAGES).filter(([k, v]) => !['admin', 'person'].includes(k) && (v.side === 'me' ? !me().gone || GONE.includes(k) : me().manager)).map(([k, v]) => ({ href: '/app/' + k, icon: v.icon, name: v.name, where: v.side === 'co' ? t('Εταιρεία', 'Company') : t('Η σελίδα μου', 'My page') })) : [];
+pageList.get = () => S.D?.co ? Object.entries(PAGES).filter(([k]) => !['admin', 'person'].includes(k) && open_(k)).map(([k, v]) => ({ href: '/app/' + k, icon: v.icon, name: v.name, where: v.firm ? t('Η εταιρεία', 'The company') : v.side === 'co' ? t('Οι άνθρωποί σας', 'Your people') : leads() ? t('Εσείς', 'You') : '' })) : [];
 const GONE = ['skills', 'progress', 'coach', 'certs', 'summary', 'account'];
 
 /* ---------- where are we? ---------- */
 const parts = () => location.pathname.split('/').filter(Boolean);
 function route() {
   const [a, b, id] = parts(); if (GATE[a]) return { gate: a, token: b };
-  const boss = me().manager, sum = new URLSearchParams(location.search).get('member'), home = !D().co ? 'account' : me().gone ? 'skills' : boss ? 'home' : 'today'; let v = PAGES[b] ? b : home;
-  if (v === 'admin' && !me().operator) v = home; if (PAGES[v].side === 'co' && !boss) v = home; if (!D().co && !['account', 'admin'].includes(v)) v = 'account'; if (me().gone && !GONE.includes(v) && v !== 'admin') v = 'skills';
-  if (v === 'person' && !D().people.some(p => p.id === id)) { history_('/app/people', true); v = 'people'; }
-  return { view: v, id, side: v === 'summary' ? (boss && sum && sum !== mine() ? 'co' : 'me') : PAGES[v].side, sum };
+  const lead = leads(), sum = new URLSearchParams(location.search).get('member'), home = !D().co ? 'account' : me().gone ? 'skills' : lead ? 'home' : 'today'; let v = PAGES[b] ? b : home;
+  if (v === 'admin' && !me().operator) v = home; if (PAGES[v].side === 'co' && !open_(v)) v = home; if (!D().co && !['account', 'admin'].includes(v)) v = 'account'; if (me().gone && !GONE.includes(v) && v !== 'admin') v = 'skills';
+  if (v === 'person' && !under(id)) { history_('/app/people', true); v = 'people'; }
+  return { view: v, id, side: v === 'summary' ? (lead && sum && under(sum) ? 'co' : 'me') : PAGES[v].side, sum };
 }
 export function go(path, replace) { history_(path, replace); draw(); $('#view').focus({ preventScroll: true }); if (location.hash.length > 1) $('#' + CSS.escape(location.hash.slice(1)))?.scrollIntoView(); }
 function history_(path, replace) { if (location.pathname + location.search !== path) window.history[replace ? 'replaceState' : 'pushState'](null, '', path); }
@@ -49,13 +49,13 @@ addEventListener('popstate', () => { closeDialog(); draw(); });
 /* ---------- drawing ---------- */
 const theme = () => document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 function bellMenu(side) {
-  if (!D().co || me().gone) return ''; const list = bell(side === 'co' && me().manager);
+  if (!D().co || me().gone) return ''; const list = bell(side === 'co' && leads());
   return `<details class="bell"><summary class="ghost" aria-label="${t('Ειδοποιήσεις', 'Notifications')}: ${list.length}">${icon('bell')}${list.length ? `<b>${list.length > 9 ? '9+' : list.length}</b>` : ''}</summary><div><h2>${t('Θέλουν προσοχή', 'Needs attention')}</h2>${list.length ? `<ul>${list.slice(0, 8).map(x => `<li><a href="${x.href}">${x.text}</a></li>`).join('')}</ul>${list.length > 8 ? `<p class="small mut">${t(`και άλλα ${list.length - 8}`, `and ${list.length - 8} more`)}</p>` : ''}` : `<p class="mut">${t('Δεν υπάρχει κάτι τώρα.', 'Nothing right now.')}</p>`}</div></details>`;
 }
 function bar(side) {
-  const at_gate = !!GATE[parts()[0]], inside = S.D && !(at_gate && D().co?.sandbox), boss = inside && !at_gate && D().co && me().manager;
+  const at_gate = !!GATE[parts()[0]], inside = S.D && !(at_gate && D().co?.sandbox), lead = inside && !at_gate && D().co && leads();
   $('#bar').innerHTML = `<a class="brand" href="${inside ? '/app' : S.lang === 'en' ? '/en' : '/'}" ${inside ? '' : 'data-out'} aria-label="LiveSkill"><img src="/img/mark.svg" width="38" height="38" alt=""><b>LiveSkill</b></a>` +
-    (boss ? `<div class="seg" role="group" aria-label="${t('Ποια σελίδα βλέπεις', 'Which page you are viewing')}"><button type="button" data-do="side" data-v="me" aria-pressed="${side === 'me'}">${t('Η σελίδα μου', 'My page')}</button><button type="button" data-do="side" data-v="co" aria-pressed="${side === 'co'}">${t('Εταιρεία', 'Company')}</button></div>` : '') +
+    (lead ? `<div class="seg" role="group" aria-label="${t('Ποια σελίδα βλέπεις', 'Which page you are viewing')}"><button type="button" data-do="side" data-v="me" aria-pressed="${side === 'me'}">${t('Εγώ', 'Me')}</button><button type="button" data-do="side" data-v="co" aria-pressed="${side === 'co'}">${t('Οι άνθρωποί μου', 'My people')}</button></div>` : '') +
     (inside && D().co ? `<button type="button" class="ghost seek" data-do="dialog" data-v="find" aria-label="${t('Αναζήτηση', 'Search')}">${icon('find')}<span>${t('Αναζήτηση', 'Search')}</span></button>` : '') +
     `<button type="button" class="ghost far wide" data-do="lang" lang="${S.lang === 'el' ? 'en' : 'el'}">${S.lang === 'el' ? 'English' : 'Ελληνικά'}</button><button type="button" class="ghost" data-do="theme" aria-label="${theme() === 'dark' ? t('Φωτεινό θέμα', 'Light theme') : t('Σκούρο θέμα', 'Dark theme')}">${icon(theme() === 'dark' ? 'sun' : 'moon')}</button>` +
     (inside ? `${bellMenu(side)}<a class="ghost me" href="/app/account"><span class="face" aria-hidden="true">${esc((me().name || '?')[0])}</span><span class="nm">${esc(me().name)}</span><span class="vh">${t('Λογαριασμός', 'Account')}</span></a>` : `<button type="button" class="ghost small-lang" data-do="lang" lang="${S.lang === 'el' ? 'en' : 'el'}">${S.lang === 'el' ? 'EN' : 'ΕΛ'}</button>`);
@@ -63,29 +63,43 @@ function bar(side) {
 /* the yellow line on top: a trial team, or an email that is not confirmed yet */
 function notice(r) {
   const c = D().co; if (!c) return '';
-  if (c.sandbox) return `<div class="bar-note no-print"><label for="as" style="margin:0">${t('Δοκιμή. Βλέπετε ως', 'Trial. Viewing as')}</label><select id="as">${team().map(p => `<option value="${p.id}" ${p.id === mine() ? 'selected' : ''}>${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}</select><span class="grow"></span><button type="button" class="btn line small" data-do="tour">${t('Ξενάγηση', 'Tour')}</button><a class="btn small" href="/signup" data-out>${t('Φτιάξτε τη δική σας', 'Create your own')}</a></div>`;
-  if (!c.active && me().manager && r.view !== 'account') return `<div class="bar-note no-print"><span class="grow">${t('Ο λογαριασμός σας είναι έτοιμος. Προσαρμόστε τη λίστα δεξιοτήτων και δείτε τις σελίδες. Άτομα προσθέτετε μόλις ενεργοποιήσουμε την εταιρεία σας.', 'Your account is ready. Adjust the skill list and look around. You can add people as soon as we activate your company.')}</span>${me().owner ? `<form id="factivate" class="copy"><input type="text" id="acode" aria-label="${t('Κωδικός πρόσκλησης', 'Invitation code')}" placeholder="${t('Κωδικός πρόσκλησης', 'Invitation code')}" autocomplete="off"><button class="btn small" id="go">${t('Ενεργοποίηση', 'Activate')}</button></form>` : ''}</div>`;
+  if (c.sandbox) return `<div class="bar-note no-print"><label for="as" style="margin:0">${t('Δοκιμή. Βλέπετε ως', 'Trial. Viewing as')}</label><select id="as">${(D().cast || team()).map(p => `<option value="${p.id}" ${p.id === mine() ? 'selected' : ''}>${p.role ? `${H(p.role)}: ` : ''}${esc(p.name)}${p.title ? `, ${esc(p.title)}` : ''}</option>`).join('')}</select><span class="grow"></span><button type="button" class="btn line small" data-do="tour">${t('Ξενάγηση', 'Tour')}</button><a class="btn small" href="/signup" data-out>${t('Φτιάξτε τη δική σας', 'Create your own')}</a></div>`;
+  if (!c.active && boss() && r.view !== 'account') return `<div class="bar-note no-print"><span class="grow">${t('Ο λογαριασμός σας είναι έτοιμος. Προσαρμόστε τη λίστα δεξιοτήτων και δείτε τις σελίδες. Άτομα προσθέτετε μόλις ενεργοποιήσουμε την εταιρεία σας.', 'Your account is ready. Adjust the skill list and look around. You can add people as soon as we activate your company.')}</span>${me().owner ? `<form id="factivate" class="copy"><input type="text" id="acode" aria-label="${t('Κωδικός πρόσκλησης', 'Invitation code')}" placeholder="${t('Κωδικός πρόσκλησης', 'Invitation code')}" autocomplete="off"><button class="btn small" id="go">${t('Ενεργοποίηση', 'Activate')}</button></form>` : ''}</div>`;
   if (D().on.mail && me().email && !me().verified && r.view !== 'account') return `<div class="bar-note no-print"><span class="grow">${t(`Επιβεβαιώστε το email σας: ${esc(me().email)}. Μέχρι τότε δεν στέλνουμε προσκλήσεις και υπενθυμίσεις με email.`, `Confirm your email: ${esc(me().email)}. Until then we don’t send invitations and reminders by email.`)}</span><button type="button" class="btn small" data-do="verifyagain">${t('Στείλτε ξανά τον σύνδεσμο', 'Send the link again')}</button></div>`;
   return '';
 }
 const foot = () => `<a href="/privacy" target="_blank">${t('Απόρρητο', 'Privacy')}</a><a href="/terms" target="_blank">${t('Όροι χρήσης', 'Terms of use')}</a>${S.D?.co?.sandbox && !GATE[parts()[0]] ? `<span>${t('Τα πρόσωπα και οι δουλειές είναι φανταστικά. Η δοκιμή σβήνεται μετά από μία ημέρα.', 'The people and jobs are invented. The trial is deleted after a day.')}</span>` : ''}`;
+/* The menu. An employee has one short row of pages. Whoever has people below sees three parts: their people, the company (the employer only) and themselves */
+function menu(view, side, badge) {
+  if (!D().co) return ''; const link = (k, name = PAGES[k].name) => `<a href="/app/${k}" ${groupOf(view).includes(k) ? 'aria-current="page"' : ''}>${icon(PAGES[k].icon)}${H(name)}${badge[k] ? `<b>${badge[k]}</b>` : ''}</a>`;
+  const of = f => Object.entries(PAGES).filter(([k, v]) => !v.quiet && f(v) && open_(k) && groupOf(k).filter(open_)[0] === k).map(([k]) => k), mine_ = of(v => v.side === 'me'); if (!leads()) return mine_.map(k => link(k)).join('');
+  const part = (id, name, list, on) => list.length ? `<div class="sec ${on ? '' : 'away'}" data-s="${id}" role="group" aria-label="${name}"><h2>${name}</h2>${list.join('')}</div>` : '';
+  return part('co', t('Οι άνθρωποί σας', 'Your people'), of(v => v.side === 'co' && !v.firm).map(k => link(k)), side === 'co') + part('firm', t('Η εταιρεία', 'The company'), of(v => v.firm).map(k => link(k)), side === 'co') +
+    part('me', t('Εσείς', 'You'), side === 'me' ? mine_.map(k => link(k, k === 'today' ? ['Η σελίδα μου', 'My page'] : undefined)) : [link('today', ['Η σελίδα μου', 'My page'])], side === 'me');
+}
+/* one line on top that says whom the page is about. Only for those who have both kinds */
+function about_(view, side) {
+  if (!leads() || me().gone || ['account', 'admin'].includes(view)) return ''; const n = staff().length, firm = PAGES[view].firm;
+  return side === 'co' ? `<p class="whose ${firm ? 'firm' : 'co'} no-print">${icon(firm ? 'gear' : 'people')}<span><b>${firm ? t('Αφορά όλη την εταιρεία.', 'About the whole company.') : t('Αφορά τους ανθρώπους σας.', 'About your people.')}</b> ${firm ? t('Το αλλάζετε μόνο εσείς, ως εργοδότης.', 'Only you change it, as the employer.') : boss() ? t('Τους βλέπετε όλους. Ο καθένας τους βλέπει μόνο όσους είναι από κάτω του.', 'You see all of them. Each of them sees only the people below them.') : t(`Βλέπετε μόνο όσους είναι από κάτω σας: ${n}.`, `You see only the people below you: ${n}.`)}</span></p>`
+    : `<p class="whose me no-print">${icon('me')}<span><b>${t('Αφορά μόνο εσένα.', 'About you only.')}</b> ${t('Οι άνθρωποι από κάτω σου δεν βλέπουν τίποτα από εδώ.', 'The people below you see nothing from here.')}</span></p>`;
+}
 function draw(stay) {
   document.documentElement.lang = S.lang; const y = scrollY, x = $('.scroll')?.scrollLeft || 0, now = document.activeElement?.id;
   if (!S.D && !GATE[parts()[0]]) { location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
   const r = route(); $('#foot').innerHTML = foot();
   if (r.gate) {
     const g = GATE[r.gate]; S.type ||= kindOf(new URLSearchParams(location.search).get('type')); S.me = S.D ? { ...me(), sandbox: D().co?.sandbox } : null;
-    document.body.dataset.side = 'gate'; document.title = `${L(g.name)}, LiveSkill`; bar(''); $('#nav').innerHTML = ''; $('#view').innerHTML = g.draw(); if (!stay) scrollTo(0, 0);
+    document.body.dataset.side = 'gate'; document.body.dataset.role = ''; document.title = `${L(g.name)}, LiveSkill`; bar(''); $('#nav').innerHTML = ''; $('#view').innerHTML = g.draw(); if (!stay) scrollTo(0, 0);
     if (g.then && S.ran !== location.pathname) { S.ran = location.pathname; g.then(r.token).then(again => again && draw(true)); } return;
   }
   const { view, side } = r, badge = { confirm: forMe().length }; S.view = view; S.side = side; if (!PAGES[view].quiet) S.last = { ...S.last, [side]: view };
   if (view !== 'team') S.fill = null; if (view !== 'audit') S.hist = null; if (view !== 'import' && S.imp?.done) S.imp = null; if (S.seen !== location.pathname) { S.seen = location.pathname; S.more = false; } if (view === 'skill-list' && !S.checked) { S.checked = true; remember('checked ' + D().co.since, '1'); }
   if (view === 'audit') { const p = new URLSearchParams(location.search).get('person'); if (p) { S.audit = p; history_('/app/audit', true); } }
-  if (view === 'summary') { const p = periods()[0], m = r.sum && me().manager ? r.sum : mine(); if (!S.sum || S.sum.member !== m) S.sum = { member: m, from: p.from, to: p.to }; }
-  document.body.dataset.side = side; document.title = `${view === 'person' ? person(r.id).name : L(PAGES[view].name)}, LiveSkill`; bar(side);
+  if (view === 'summary') { const p = periods()[0], m = r.sum && under(r.sum) ? r.sum : mine(); if (!S.sum || S.sum.member !== m) S.sum = { member: m, from: p.from, to: p.to }; }
+  document.body.dataset.side = side; document.body.dataset.role = !leads() ? 'emp' : boss() ? 'top' : 'lead'; document.title = `${view === 'person' ? person(r.id).name : L(PAGES[view].name)}, LiveSkill`; bar(side);
   $('#nav').setAttribute('aria-label', t('Σελίδες', 'Pages'));
-  $('#nav').classList.remove('all'); $('#nav').innerHTML = (D().co ? `<button type="button" id="allnav" data-do="menu" aria-expanded="false">${t('Όλα', 'All')}</button>` : '') + `<a class="brand" href="/app" aria-label="LiveSkill"><img src="/img/mark.svg" width="36" height="36" alt=""><b>LiveSkill</b></a>` + Object.entries(PAGES).filter(([k, v]) => D().co && v.side === side && !v.quiet && (!me().gone || GONE.includes(k)) && groupOf(k).filter(open_)[0] === k).map(([k, v]) => `<a href="/app/${k}" ${groupOf(view).includes(k) ? 'aria-current="page"' : ''}>${icon(v.icon)}${H(v.name)}${badge[k] ? `<b>${badge[k]}</b>` : ''}</a>`).join('') + (D().co ? `<small>${esc(me().name)}<br>${esc(side === 'co' || !me().title ? D().co.name : me().title)}</small>` : '');
-  $('#view').innerHTML = notice(r) + tabs(view) + (view === 'summary' ? `<div class="sheet">${summary()}</div>` : (DASH[view] || IDEAS[view] ? (DASH[view] || IDEAS[view])() : view === 'person' ? personPage(r.id) : view === 'seen' ? seenPage() : view === 'import' ? importPage() : `<div class="sheet">${(side === 'co' ? CO[view] : ME[view] || CO[view])()}</div>`));
+  $('#nav').classList.remove('all'); $('#nav').innerHTML = (D().co ? `<button type="button" id="allnav" data-do="menu" aria-expanded="false">${t('Όλα', 'All')}</button>` : '') + `<a class="brand" href="/app" aria-label="LiveSkill"><img src="/img/mark.svg" width="36" height="36" alt=""><b>LiveSkill</b></a>` + menu(view, side, badge) + (D().co ? `<small>${esc(me().name)}<br>${esc(side === 'co' || !me().title ? D().co.name : me().title)}</small>` : '');
+  $('#view').innerHTML = notice(r) + about_(view, side) + tabs(view) + (view === 'summary' ? `<div class="sheet">${summary()}</div>` : (DASH[view] || IDEAS[view] ? (DASH[view] || IDEAS[view])() : view === 'person' ? personPage(r.id) : view === 'seen' ? seenPage() : view === 'import' ? importPage() : `<div class="sheet">${(side === 'co' ? CO[view] : ME[view] || CO[view])()}</div>`));
   if (view === 'coach') { showThread(); loadThread(); } if (view === 'account') phoneBox(); if (view === 'summary' && !S.sum.data) loadSummary(); if (view === 'admin' && !S.admin) api('admin').then(a => { S.admin = a; draw(true); }).catch(fail);
   if (view === 'account' && new URLSearchParams(location.search).get('google') === 'on') { history_('/app/account', true); toast(t('Το Google συνδέθηκε.', 'Google is connected.')); }
   if (view === 'settings') { const s = new URLSearchParams(location.search).get('slack'); if (s) { history_('/app/settings', true); toast({ yes: t('Το Slack συνδέθηκε.', 'Slack is connected.'), no: t('Το Slack δεν συνδέθηκε. Δοκιμάστε ξανά.', 'Slack was not connected. Try again.'), taken: t('Αυτό το Slack το χρησιμοποιεί ήδη άλλη εταιρεία.', 'Another company already uses this Slack.') }[s] || ''); } }
@@ -94,7 +108,7 @@ function draw(stay) {
 }
 /* once, on the first dashboard someone sees. The trial has a button for it instead. */
 function firstTour() {
-  const side = S.view === 'home' ? 'co' : S.view === 'today' && !me().manager ? 'me' : ''; if (!side || S.toured || D().co.sandbox || me().prefs?.[`tour_${side}`]) return;
+  const side = S.view === 'home' ? 'co' : S.view === 'today' && !leads() ? 'me' : ''; if (!side || S.toured || D().co.sandbox || me().prefs?.[`tour_${side}`]) return;
   S.toured = true; setTimeout(() => { if (['home', 'today'].includes(S.view) && !$('#dlg').open) startTour(side); }, 500);
 }
 async function loadSummary() { const s = S.sum; try { s.data = await api(`summary?member=${s.member}&from=${s.from}&to=${s.to}`); if (S.sum === s && S.view === 'summary') draw(true); } catch (e) { fail(e); } }
@@ -103,7 +117,7 @@ async function loadSummary() { const s = S.sum; try { s.data = await api(`summar
 async function reload() {
   const d = await api('state'), other = S.D && (S.D.me.member !== d.me.member || S.D.me.user !== d.me.user);
   if (other) Object.assign(S, { thread: [], past: undefined, about: null, sum: null, hist: null, fill: null, more: false, imp: null, sug: {}, shown: {}, wished: null, look: {} }); if (S.sum) S.sum = { ...S.sum, data: null };
-  S.D = { skills: [], people: [], lev: {}, start: {}, can: {}, proofs: [], goals: [], teamGoals: [], certs: [], badges: [], asks: [], count: {}, steps: [], tips: {}, ...d }; S.lang = d.me.lang; S.checked = !!(d.co && remember('checked ' + d.co.since)); remember('lang', S.lang); S.at = Date.now();
+  S.D = { skills: [], people: [], lev: {}, start: {}, can: {}, proofs: [], goals: [], teamGoals: [], certs: [], badges: [], asks: [], count: {}, cover: {}, steps: [], tips: {}, ...d }; S.lang = d.me.lang; S.checked = !!(d.co && remember('checked ' + d.co.since)); remember('lang', S.lang); S.at = Date.now();
 }
 function fail(e) { if (e.code === 'signin') { location.href = `/login?next=${encodeURIComponent(location.pathname)}`; return; } toast(e.message); }
 /* Sends something, refreshes the page and says what happened. Errors of a form stay inside the form. */
@@ -150,7 +164,7 @@ const DO = {
     const p = D().proofs.find(x => x.id === d.id), fb = $(`#fb-${d.id}`).value.trim(), formal = S.side === 'co';
     if (fb.length < 3) { $(`#er-${d.id}`).textContent = formal ? t('Γράψτε μία γραμμή πρώτα, έστω «Πολύ καθαρή δουλειά».', 'Write one line first, even “Very clean work”.') : t('Γράψε μία γραμμή πρώτα, έστω «Πολύ καθαρή δουλειά».', 'Write one line first, even “Very clean work”.'); $(`#fb-${d.id}`).focus(); return; }
     b.id = 'go'; const w = person(p.who).name, s = L(skill(p.s).name);
-    act(`proofs/${d.id}/answer`, { ok: !!d.ok, feedback: fb }, d.ok ? t(`${w}: «${s}», επίπεδο ${p.n}.`, `${w}: “${s}”, level ${p.n}.`) : t('Το σχόλιο στάλθηκε. Η εταιρεία δεν το βλέπει.', 'Your comment was sent. The company doesn’t see it.'), { box: `#er-${d.id}` });
+    act(`proofs/${d.id}/answer`, { ok: !!d.ok, feedback: fb }, d.ok ? t(`${w}: «${s}», επίπεδο ${p.n}.`, `${w}: “${s}”, level ${p.n}.`) : t('Το σχόλιο στάλθηκε. Το βλέπει μόνο όποιος έστειλε την απόδειξη.', 'Your comment was sent. Only the sender sees it.'), { box: `#er-${d.id}` });
   },
   ask: d => { S.about = about(); say(answer(d.v)); }, copythread: d => copy(S.thread[d.v].a),
   polish: d => askLive(t('Γράψ’ το πιο φυσικά', 'Make it read better'), { mode: 'polish', text: S.thread[d.v].a }, 1),
@@ -165,7 +179,7 @@ const DO = {
   cleartips: () => { const ai = !!S.shown[S.side]?.ai, side = S.side; forgetTips(side); if (ai) api('suggest/clear', { side }).catch(fail); draw(true); },
   addstep: d => addSteps(planned(S.side, +d.i)), addsteps: () => addSteps(planned(S.side)),
   dropstep: d => { const x = D().steps.find(s => s.id === d.id); act(`steps/${d.id}/remove`, {}, null, { then: () => x.wish ? toast(t('Η πρόταση αφαιρέθηκε.', 'The suggestion was removed.')) : toast(t('Το βήμα διαγράφηκε.', 'The step was deleted.'), () => act('steps', { side: x.side, steps: [{ text: x.text, due: x.due, skill: x.s, course: x.course }] }, t('Το βήμα επέστρεψε.', 'The step is back.'))) }); },
-  wish: d => { const name = L(S.shown.me.skills[+d.i].name); act('wish', { name }, t('Στάλθηκε στον υπεύθυνο, με το όνομά σου.', 'Sent to your manager, with your name.'), { then: () => { (S.wished ??= new Set()).add(flat(name)); draw(true); } }); },
+  wish: d => { const name = L(S.shown.me.skills[+d.i].name); act('wish', { name }, t('Στάλθηκε στον εργοδότη, με το όνομά σου.', 'Sent to your employer, with your name.'), { then: () => { (S.wished ??= new Set()).add(flat(name)); draw(true); } }); },
   addskill: d => { const x = S.shown.co.skills[+d.i]; bringSkill(newSkill(L(x.name), L(x.good))); }, addwish: d => bringSkill(newSkill(D().steps.find(s => s.id === d.id).wish)),
   forget: async () => { await act('coach/clear', {}); S.thread = []; S.past = 0; draw(true); toast(t('Η συνομιλία διαγράφηκε.', 'The conversation was deleted.')); },
   record: () => { save(`LiveSkill ${cleanName(me().name)}.html`, file(t('Αρχείο δεξιοτήτων', 'Skills record'), [paper(person(mine()))]), 'text/html'); },
@@ -318,10 +332,10 @@ const FORM = {
     if (alone) return act('proofs', data, t('Στάλθηκε. Θα περιμένει μέχρι να μπορεί κάποιος να την επιβεβαιώσει.', 'Sent. It waits until someone can confirm it.'), { then: r => { if (r?.id && !D().co.sandbox) openDialog('outside', { id: r.id }); } });
     act('proofs', data, ask ? dot(t(`Στάλθηκε. Τη βλέπει μόνο: ${person(ask).name}`, `Sent. Seen only by ${person(ask).name}`)) : t('Στάλθηκε. Τη βλέπουν μόνο όσοι μπορούν να την επιβεβαιώσουν.', 'Sent. Only those who can confirm it see it.'));
   },
-  fgoal: f => f.dataset.id ? act(`goals/${f.dataset.id}`, { due: val('gd'), how: val('gh') }, t('Ο στόχος άλλαξε.', 'The goal changed.')) : act('goals', { skill: $('#gs').value, level: +radio('gl'), due: val('gd'), how: val('gh') }, t('Ο στόχος μπήκε. Τον βλέπει και η εταιρεία.', 'Goal set. Your company sees it too.')),
+  fgoal: f => f.dataset.id ? act(`goals/${f.dataset.id}`, { due: val('gd'), how: val('gh') }, t('Ο στόχος άλλαξε.', 'The goal changed.')) : act('goals', { skill: $('#gs').value, level: +radio('gl'), due: val('gd'), how: val('gh') }, above().length ? t('Ο στόχος μπήκε. Τον βλέπουν και όσοι είναι πάνω από εσένα.', 'Goal set. The people above you see it too.') : t('Ο στόχος μπήκε.', 'Goal set.')),
   fideas: f => { typed(f.dataset.side, val('wt')); suggestNow(f.dataset.side); },
   fstep: f => { const text = val('sx'); if (text.length < 3) { $('#serr').textContent = f.dataset.side === 'co' ? t('Γράψτε τι θα γίνει.', 'Write what will be done.') : t('Γράψε τι θα κάνεις.', 'Write what you will do.'); $('#sx').focus(); return; } act('steps', { side: f.dataset.side, steps: [{ text, due: val('sd') || null }] }, t('Μπήκε στο πλάνο.', 'Added to the plan.'), { button: '#sgo' }); },
-  freask: f => act(`proofs/${f.dataset.id}/ask`, { member: $('#rm').value }, t('Το αίτημα στάλθηκε.', 'The request was sent.')),
+  freask: f => act(`proofs/${f.dataset.id}/ask`, { member: $('#rm').value || null }, t('Το αίτημα στάλθηκε.', 'The request was sent.')),
   fvoid: f => act(`proofs/${f.dataset.id}/void`, { reason: val('vr') }, t('Η επιβεβαίωση ανακλήθηκε.', 'The confirmation was withdrawn.')),
   fcert: f => {
     if (f.dataset.renew && !val('ce')) { $('#de').textContent = t('Βάλτε τη νέα ημερομηνία.', 'Enter the new date.'); return; }
@@ -329,8 +343,8 @@ const FORM = {
     act(f.dataset.id ? `certs/${f.dataset.id}` : 'certs', d, t('Το πιστοποιητικό αποθηκεύτηκε.', 'The certificate was saved.'));
   },
   fbadge: f => act('badges', { skill: f.dataset.s, person: val('bn') }, null, { keep: true, then: () => openDialog('badge', { s: f.dataset.s }) }),
-  fpeople: () => { const list = radio('how') === 'one' ? [{ name: val('an'), title: val('at'), email: val('ae') }] : parsePeople($('#al').value); if (!list.length) { $('#de').textContent = t('Γράψτε τουλάχιστον ένα άτομο.', 'Enter at least one person.'); return; } act('people', { people: list }, t(list.length === 1 ? 'Προστέθηκε 1 άτομο.' : `Προστέθηκαν ${list.length} άτομα.`, `${many(list.length, 'person', 'people')} added.`)); },
-  fperson: f => act(`people/${f.dataset.id}`, { name: val('pn1'), title: val('pt1'), ...($('#pe1') ? { email: val('pe1') } : {}), ...($('#pm1').disabled ? {} : { manager: $('#pm1').checked }) }, t('Αποθηκεύτηκε.', 'Saved.')),
+  fpeople: () => { const list = radio('how') === 'one' ? [{ name: val('an'), title: val('at'), email: val('ae') }] : parsePeople($('#al').value); for (const p of list) p.lead = $('#apl').value; if (!list.length) { $('#de').textContent = t('Γράψτε τουλάχιστον ένα άτομο.', 'Enter at least one person.'); return; } act('people', { people: list }, t(list.length === 1 ? 'Προστέθηκε 1 άτομο.' : `Προστέθηκαν ${list.length} άτομα.`, `${many(list.length, 'person', 'people')} added.`)); },
+  fperson: f => act(`people/${f.dataset.id}`, { name: val('pn1'), title: val('pt1'), ...($('#pe1') ? { email: val('pe1') } : {}), ...($('#pm1') ? { manager: $('#pm1').checked } : {}), ...($('#ppl') ? { lead: $('#ppl').value } : {}) }, t('Αποθηκεύτηκε.', 'Saved.')),
   fleave: f => act(`people/${f.dataset.id}/leave`, {}, t('Έγινε. Το αρχείο μένει.', 'Done. The record stays.')),
   fteamgoal: () => act('team-goals', { skill: $('#ts').value, people: val('tp'), level: +radio('tl'), due: val('td') }, t('Ο ομαδικός στόχος μπήκε. Τον βλέπουν όλοι.', 'Team goal set. Everyone sees it.')),
   fskill: f => act(`skills/${f.dataset.id}`, skillValues(skill(f.dataset.id)), t('Η λίστα άλλαξε.', 'The list changed.')),
@@ -343,7 +357,7 @@ const FORM = {
   fadapt: () => { const x = chosen(); if (!x.skills.length) { $('#oerr').textContent = t('Διαλέξτε τουλάχιστον μία.', 'Pick at least one.'); return; } act('skills/many', x, null, { button: '#ogo', then: () => { keepLook({}); draw(true); toast(t('Η λίστα προσαρμόστηκε. Βάλτε και ποιος κάνει τι σήμερα.', 'The list now fits your sector. Enter who does what today as well.'), () => DO.fill(), t('Συμπλήρωση', 'Fill in')); } }); },
   flib: () => { const keys = $$('#flib [name=lib]:checked').map(x => x.value); if (!keys.length) { $('#de').textContent = t('Διαλέξτε τουλάχιστον μία.', 'Pick at least one.'); return; } act('skills/many', { skills: keys.map(ready => ({ ready, need: 2 })) }, r => t(`Προστέθηκαν στη λίστα: ${r.added}.`, `Added to the list: ${r.added}.`)); },
   fown: () => act('skills', skillValues(), t('Προστέθηκε στη λίστα και στον πίνακα.', 'Added to the list and the team table.')),
-  fask: () => { const name = val('aq'); act('wish', { name }, t('Στάλθηκε στον υπεύθυνο, με το όνομά σου.', 'Sent to your manager, with your name.')); },
+  fask: () => { const name = val('aq'); act('wish', { name }, t('Στάλθηκε στον εργοδότη, με το όνομά σου.', 'Sent to your employer, with your name.')); },
   fname: () => act('me', { name: val('myname') }, t('Αποθηκεύτηκε.', 'Saved.')), fco: () => act('company', { name: val('coname') }, t('Αποθηκεύτηκε.', 'Saved.')),
   fpass: async () => { $('#passerr').textContent = ''; try { await api('password', { old: $('#pold')?.value || '', password: $('#pnew').value }); $('#pnew').value = ''; if ($('#pold')) $('#pold').value = ''; else { await reload(); draw(true); } toast(t('Ο κωδικός άλλαξε. Οι άλλες συσκευές αποσυνδέθηκαν.', 'Password changed. Your other devices were signed out.')); } catch (e) { $('#passerr').textContent = e.message; } },
 };

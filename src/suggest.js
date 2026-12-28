@@ -7,7 +7,7 @@ import { on, Oops, json, sendJson, text, day, id, limit, notFound } from './http
 import { active, manager, who, note } from './company.js';
 import { ask, allow, research, web } from './ai.js';
 import { facts, SAFE } from './coach.js';
-import { hider } from './hide.js';
+import { hider, everyone } from './hide.js';
 import { tell } from './tell.js';
 import { COURSES, sectorName } from '../public/js/content.js';
 import { MORE, named } from '../public/js/suggest.js';
@@ -40,9 +40,9 @@ ${COMMON}`,
 /* what the AI is told, before the names are taken out */
 async function sheet(q, me, L, side) {
   const skills = await q(`SELECT id, key, name_el, name_en, tech, need FROM skills WHERE archived_at IS NULL ORDER BY tech DESC, pos, created_at`), name = s => L ? s.name_en : s.name_el, codes = new Map(skills.map((s, i) => [`S${i + 1}`, s])), code = s => `S${skills.indexOf(s) + 1}`;
-  const can = {}; for (const l of await q(`SELECT skill_id, level FROM can_confirm()`)) (can[l.skill_id] ??= []).push(l.level); const n = (s, f) => (can[s.id] || []).filter(f).length;
+  const can = {}; for (const x of await q(`SELECT * FROM cover()`)) can[x.skill_id] = [...Array(x.n1)].map((_, i) => i < x.n3 ? 3 : i < x.n2 ? 2 : 1); const n = (s, f) => (can[s.id] || []).filter(f).length;
   const mine = Object.fromEntries((await q(`SELECT skill_id, level FROM levels WHERE member_id = mem()`)).map(l => [l.skill_id, l.level])), plan = await q(`SELECT text, wish FROM steps WHERE side = $1 AND done_at IS NULL ORDER BY created_at LIMIT 30`, [side]);
-  const courses = new Map(side === 'co' ? [] : COURSES.filter(c => skills.some(s => c.s.includes(s.key))).map((c, i) => [`K${i + 1}`, c])), names = (await q(`SELECT name FROM members UNION SELECT by_name FROM proofs WHERE member_id = mem()`)).map(x => x.name); let about;
+  const courses = new Map(side === 'co' ? [] : COURSES.filter(c => skills.some(s => c.s.includes(s.key))).map((c, i) => [`K${i + 1}`, c])), names = (await q(`SELECT by_name AS name FROM proofs WHERE member_id = mem()`)).concat(await everyone(q, me)).map(x => x.name); let about;
   if (side === 'me') about = `${await facts(q, me, L, null, 120)}
 Skills of the company, with codes:
 ${skills.map(s => `${code(s)} ${name(s)}: ${mine[s.id] === undefined ? 'they have no level' : `they are at ${mine[s.id]}`}${s.tech ? `, ${n(s, x => x >= 2)} people work alone and ${s.need} are needed` : ''}`).join('\n')}
@@ -51,7 +51,7 @@ ${[...courses].map(([k, c]) => `${k} ${c.name[L]} (${c.by}, ${c.info[L]}), for $
   else {
     const goals = Object.fromEntries((await q(`SELECT g.skill_id, count(*) AS n FROM goals g JOIN members m ON m.id = g.member_id WHERE g.reached_at IS NULL AND g.dropped_at IS NULL AND m.left_at IS NULL GROUP BY 1`)).map(x => [x.skill_id, x.n])), team = Object.fromEntries((await q(`SELECT skill_id, people, due FROM team_goals WHERE reached_at IS NULL AND dropped_at IS NULL`)).map(x => [x.skill_id, x]));
     const certs = await q(`SELECT c.name, count(*) FILTER (WHERE c.expires < today()) AS gone, count(*) FILTER (WHERE c.expires BETWEEN today() AND today() + 60) AS soon FROM certs c JOIN members m ON m.id = c.member_id WHERE c.removed_at IS NULL AND m.left_at IS NULL AND c.expires <= today() + 60 GROUP BY 1 ORDER BY 1`);
-    about = `Kind of company: ${sectorName(me.type, me.sector)[1]}. People in the team: ${await q.val(`SELECT count(*) FROM members WHERE left_at IS NULL`)}. Today: ${new Date().toISOString().slice(0, 10)}.
+    about = `Kind of company: ${sectorName(me.type, me.sector)[1]}. People in the team: ${(await everyone(q, me, true)).length}. Today: ${new Date().toISOString().slice(0, 10)}.
 Skills of the company, with codes:
 ${skills.map(s => `${code(s)} ${name(s)}: ${s.tech ? `${n(s, x => x >= 2)} work alone, of whom ${n(s, x => x === 3)} can teach it, ${s.need} needed, ` : `${n(s, x => x >= 2)} at a good level, `}${n(s, x => x === 1)} with help, ${goals[s.id] || 0} have it as a goal${team[s.id] ? `, team goal of ${team[s.id].people} by ${team[s.id].due}` : ''}`).join('\n')}
 Certificates to renew: ${certs.map(x => `${x.name}, ${[x.gone && `${x.gone} expired`, x.soon && `${x.soon} within 60 days`].filter(Boolean).join(', ')}`).join('; ') || 'none'}.`;

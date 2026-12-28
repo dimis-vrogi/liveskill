@@ -11,14 +11,14 @@ import { linkName } from './links.js';
 
 const over = ['Ο σύνδεσμος έληξε ή η απόδειξη έχει ήδη απαντηθεί.', 'This link has expired, or the proof was already answered.'];
 /* whoever in the team could confirm it instead */
-export const inside = (q, p) => q(`SELECT member_id FROM can_confirm() WHERE skill_id = $1 AND level >= $2 AND member_id <> $3`, [p.skill_id, p.level, p.member_id]);
+export const inside = (q, p) => q.sys(x => x(`SELECT l.member_id FROM levels l JOIN members m ON m.id = l.member_id WHERE l.skill_id = $1 AND l.level >= $2 AND l.member_id <> $3 AND m.left_at IS NULL`, [p.skill_id, p.level, p.member_id]));
 
 export function routes(db) {
   on('POST /api/proofs/:id/vouch', async c => {
     const me = active(c), pid = id(c.p.id); limit(`vouch ${me.member}`, 20, 1440); if (me.sandbox) throw new Oops(403, 'Στη δοκιμή δεν βγαίνουν σύνδεσμοι προς τα έξω.', 'A trial does not make links for people outside.', 'sandbox');
     const url = await db.tx(who(c), async q => {
       const p = await q.one(`SELECT id, skill_id, level, member_id FROM proofs WHERE id = $1 AND member_id = $2 AND state = 'wait'`, [pid, me.member]); if (!p) throw notFound();
-      if ((await inside(q, p)).length) throw new Oops(400, 'Κάποιος στην ομάδα έχει ήδη αυτό το επίπεδο. Ζήτησέ το από εκείνον.', 'Someone in the team already has this level. Ask them.', 'inside');
+      if ((await inside(q, p)).length) throw new Oops(400, 'Κάποιος στην ομάδα έχει ήδη αυτό το επίπεδο. Η απόδειξη περιμένει εκείνον.', 'Someone in the team already has this level. The proof is waiting for them.', 'inside');
       return q.sys(async x => { await x(`DELETE FROM tokens WHERE kind = 'vouch' AND data->>'proof' = $1`, [pid]); return `${site(c.req)}/v/${await newToken(x, 'vouch', 24 * 14, { member: me.member, data: { proof: pid } })}`; });
     });
     sendJson(c.req, c.res, { url });

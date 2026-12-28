@@ -45,14 +45,28 @@ export const type = () => TYPES[S.D.co.type];
 export const usualCerts = () => S.D.co.certs?.length ? S.D.co.certs : type().certs;
 export const skills = () => S.D.skills.filter(s => !s.off);
 export const skill = id => S.D.skills.find(s => s.id === id) || { id, name: ['Παλιά δεξιότητα', 'Old skill'], good: ['', ''], need: 1, off: true };
-export const team = () => S.D.people.filter(p => !p.gone);
+/* the hierarchy: people carry rel, which is me, below, above (only a name) or guest (somebody whose proof I was asked about) */
+export const team = () => S.D.people.filter(p => !p.gone && (p.rel === 'me' || p.rel === 'below'));
+export const staff = () => S.D.people.filter(p => !p.gone && p.rel === 'below');
+export const under = id => S.D.people.some(p => p.id === id && p.rel === 'below');
+export const boss = () => S.D.me.manager, leads = () => S.D.me.leads;      /* the employer (or full access), and anyone with people below */
+export const above = () => { const all = S.D.people.filter(p => p.rel === 'above'), out = []; let at = S.D.people.find(p => p.rel === 'me')?.lead; while (at) { const p = all.find(x => x.id === at); if (!p || out.includes(p)) break; out.push(p); at = p.lead; } return [...out, ...all.filter(p => !out.includes(p))]; };
+/* the people below, as a tree in one list: each with how deep it is and how many are under it */
+export function tree(root = S.D.me.member) {
+  const all = staff(), out = [], add = (id, d) => { for (const p of all.filter(x => x.lead === id)) { const row = { p, d, n: 0 }; out.push(row); const was = out.length; add(p.id, d + 1); row.n = out.length - was; } };
+  add(root, 0); if (root === S.D.me.member) for (const p of all) if (!out.some(x => x.p === p) && !all.some(x => x.id === p.lead)) { const row = { p, d: 0, n: 0 }; out.push(row); const was = out.length; add(p.id, 1); row.n = out.length - was; } return out;
+}
 export const person = id => S.D.people.find(p => p.id === id) || { id, name: '–', title: '' };
 export const lvl = (p, s) => S.D.lev[p]?.[s] ?? null;
 export const able = s => Object.entries(S.D.can[s] || {}).filter(([, n]) => n >= 2).map(([id]) => person(id));
 export const masters = (s, n, not) => Object.entries(S.D.can[s] || {}).filter(([id, k]) => id !== not && k >= n).sort((a, b) => b[1] - a[1]).map(([id]) => person(id));
+/* how many in the whole company have at least this level, without names. others: the same without me */
+export const count = (s, n) => S.D.cover[s]?.[n - 1] || 0;
+export const others = (s, n) => count(s, n) - ((lvl(mine(), s) ?? 0) >= n ? 1 : 0);
+export const asked = id => { const p = person(id); return p.name === '–' ? t('έναν συνάδελφο που το κάνει ήδη', 'a colleague who already does it') : p.name; };
 /* a company where nobody has entered who does what yet: it has no gaps to show, only nothing known */
-export const fresh = () => !skills().some(s => s.tech && Object.keys(S.D.can[s.id] || {}).length);
-export const risks = () => fresh() ? [] : skills().filter(s => s.tech && able(s.id).length < s.need);
+export const fresh = () => !skills().some(s => s.tech && S.D.cover[s.id]);
+export const risks = () => fresh() ? [] : skills().filter(s => s.tech && count(s.id, 2) < s.need);
 export const own = n => S.lang === 'el' && LEVELS[n][2] ? LEVELS[n][2] : L(LEVELS[n]);          /* on the employee's own pages: Το διδάσκεις */
 export const goalState = g => g.reached ? 'done' : gap(g.due) < 0 ? 'late' : 'on';
 export const goalsOf = p => S.D.goals.filter(g => g.who === p && !skill(g.s).off);
@@ -71,10 +85,10 @@ export const track = (n, goal) => `<span class="bar3" role="img" aria-label="${t
 export const stairs = (n, goal, name = own) => `<ol class="stairs" aria-label="${t('Επίπεδο', 'Level')} ${n}${goal ? t(', στόχος ', ', goal ') + goal : ''}">${[1, 2, 3].map(i =>
   `<li class="${i <= n ? 'on' : i === goal ? 'to' : ''}" style="--h:${[0, 42, 66, 86][i]}%;--c:${['', '#c9ecf5', '#8fdcee', '#4ccfe6'][i]}"><b>${i}</b><span>${esc(name(i))}</span></li>`).join('')}</ol>`;
 export const only = () => `<span class="tag">${icon('lock')}${t('Μόνο εσύ το βλέπεις', 'Only you see this')}</span>`;
-export const both = () => `<span class="tag">${icon('eye')}${t('Το βλέπει και η εταιρεία', 'Your company sees this too')}</span>`;
+export const both = () => above().length ? `<span class="tag">${icon('eye')}${t('Το βλέπουν και όσοι είναι πάνω από εσένα', 'The people above you see this too')}</span>` : only();
 export const face = p => `<span class="face" aria-hidden="true">${esc((p.name || '?')[0])}</span>`;
 /* on the company's pages a name opens that person's page */
-export const named = p => S.side === 'co' && S.D.me.manager && p.name !== '–' ? `<a class="name" href="/app/person/${p.id}">${esc(p.name)}</a>` : esc(p.name);
+export const named = p => S.side === 'co' && under(p.id) ? `<a class="name" href="/app/person/${p.id}">${esc(p.name)}</a>` : esc(p.name);
 export const chip = (c, x) => `<span class="chip ${c}">${x}</span>`;
 export const goalChip = g => ({ done: chip('', t('Επιτεύχθηκε', 'Reached')), late: chip('bad', t('Εκπρόθεσμος', 'Overdue')), on: chip('plain', t('Σε εξέλιξη', 'In progress')) })[goalState(g)];
 export const daysLeft = c => { const n = left(c); return n === Infinity ? chip('plain', t('Χωρίς λήξη', 'No expiry')) : n < 0 ? chip('bad', c.renew ? t('Πέρασε η προθεσμία', 'Deadline passed') : t('Έληξε', 'Expired')) : n > 120 ? chip('plain', t('Ισχύει', 'Valid')) : chip(n <= 7 ? 'bad' : n <= 60 ? 'wait' : 'plain', n === 0 ? t('σήμερα', 'today') : n > 730 ? t(`σε ${Math.floor(n / 365)} χρόνια`, `in ${Math.floor(n / 365)} years`) : t(`σε ${many(n, 'ημέρα', 'ημέρες')}`, `in ${many(n, 'day', 'days')}`)); };

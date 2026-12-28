@@ -14,7 +14,8 @@ export function routes(db) {
       phones: await q.val(`SELECT count(*) FROM phones WHERE user_id = $1`, [me.user]), chat: me.member && await q(`SELECT kind FROM ext_users WHERE member_id = $1`, [me.member]),
       feeds: me.member ? (await q(`SELECT side FROM feeds WHERE user_id = $1 AND member_id = $2`, [me.user, me.member])).map(x => x.side) : [],
       apps: me.company ? await q(`SELECT kind, name, broken_at IS NOT NULL AS broken, data->>'own' AS own FROM integrations WHERE company_id = $1`, [me.company]) : [],
-      asks: me.manager ? await q(`SELECT p.id, p.skill_id AS s, p.ask_id AS ask, p.sent_at AS at, p.nudged_at AS nudged, NOT EXISTS (SELECT 1 FROM levels l JOIN members m ON m.id = l.member_id WHERE l.skill_id = p.skill_id AND l.level >= p.level AND l.member_id <> p.member_id AND m.left_at IS NULL) AS alone FROM proofs p WHERE p.company_id = $1 AND p.state = 'wait' AND p.member_id <> $2 ORDER BY p.sent_at`, [me.company, me.member]) : [],
+      asks: me.member && !me.gone ? await q(`SELECT p.id, p.skill_id AS s, p.ask_id AS ask, p.sent_at AS at, p.nudged_at AS nudged, NOT EXISTS (SELECT 1 FROM levels l JOIN members m ON m.id = l.member_id WHERE l.skill_id = p.skill_id AND l.level >= p.level AND l.member_id <> p.member_id AND m.left_at IS NULL) AS alone FROM proofs p WHERE p.company_id = $1 AND p.state = 'wait' AND p.member_id = ANY(below_of($2, $3)) ORDER BY p.sent_at`, [me.company, me.member, !!me.manager]) : [],
+      cast: me.sandbox ? await q(`SELECT id, name, title, owner, EXISTS (SELECT 1 FROM members x WHERE x.lead_id = m.id AND x.left_at IS NULL) AS leads FROM members m WHERE company_id = $1 AND left_at IS NULL ORDER BY owner DESC, leads DESC, created_at, name`, [me.company]) : undefined,
     }));
     const boss = !!me.email && me.verified && cfg.operators.includes(me.email), waiting = boss ? await db.system(q => q.val(`SELECT count(*) FROM companies WHERE active_at IS NULL AND NOT sandbox`)) : 0;
     const base = { me: { user: me.user, member: me.member, login: me.login, email: me.email, account: me.name, name: me.member_name || me.name, title: me.title || '', lang: me.lang, manager: !!me.manager, owner: !!me.owner, gone: !!me.gone, verified: me.verified, google: !!me.google, hasPass: !!me.has_password, recovery: !!me.recovery, feeds: mine.feeds, aiOk: me.ai_ok, prefs: me.prefs || {}, phones: mine.phones, chat: (mine.chat || []).map(x => x.kind), companies: mine.companies, operator: boss, waiting },
@@ -22,11 +23,14 @@ export function routes(db) {
     if (!me.member) return sendJson(c.req, c.res, { ...base, co: null });
     const data = await db.tx(who(c), async q => {
       const skills = (await q(`SELECT * FROM skills ORDER BY tech DESC, pos, created_at`)).map(s => ({ id: s.id, key: s.key, name: pair(s.name_el, s.name_en), good: pair(s.good_el, s.good_en), safe: s.safe_el ? pair(s.safe_el, s.safe_en) : null, practice: s.practice || undefined, need: s.need, tech: s.tech, off: !!s.archived_at }));
-      const people = await q(`SELECT id, name, title, manager, owner, key, left_at IS NOT NULL AS gone${me.manager ? `, email, user_id IS NOT NULL AS joined, invited_at AS invited, joined_at AS since` : ''} FROM members${me.gone ? ' WHERE id = mem()' : ''} ORDER BY owner DESC, created_at, name`);
+      /* rel: me, below (everything they may show), above (a name and a job title) or guest (the name of someone whose proof is in front of me) */
+      const people = (await q(`SELECT id, name, title, manager, owner, key, lead_id AS lead, CASE WHEN id = mem() THEN 'me' WHEN id = ANY(below()) THEN 'below' ELSE 'above' END AS rel, left_at IS NOT NULL AS gone, email, user_id IS NOT NULL AS joined, invited_at AS invited, joined_at AS since FROM members${me.gone ? ' WHERE id = mem()' : ''} ORDER BY owner DESC, created_at, name`))
+        .map(({ email, joined, invited, since, ...p }) => p.rel === 'above' ? p : me.manager ? { ...p, email, joined, invited, since } : { ...p, joined });
       const lev = {}, start = {}; for (const l of await q(`SELECT member_id AS m, skill_id AS s, level AS n, start AS a FROM levels`)) { (lev[l.m] ??= {})[l.s] = l.n; if (l.a !== null) (start[l.m] ??= {})[l.s] = l.a; }
+      const cover = {}; if (!me.gone) for (const x of await q(`SELECT * FROM cover()`)) cover[x.skill_id] = [x.n1, x.n2, x.n3];
       const can = {}; if (!me.gone) for (const l of await q(`SELECT * FROM can_confirm()`)) (can[l.skill_id] ??= {})[l.member_id] = l.level;
       return {
-        skills, people, lev, start, can,
+        skills, people, lev, start, can, cover,
         proofs: await q(`SELECT p.id, p.member_id AS who, p.skill_id AS s, p.kind AS k, p.level AS n, p.note, p.ref, p.link, p.source AS src, p.sent_at AS at, p.ask_id AS ask, p.state, p.by_id AS by, p.by_name || CASE WHEN p.outside THEN $1 ELSE '' END AS "byName", p.outside, p.by_title AS "byTitle", p.answered_at AS seen, p.feedback AS fb, p.void_name AS "voidBy", p.void_reason AS "voidWhy", p.void_at AS "voidAt",
             (SELECT jsonb_build_object('id', f.id, 'mime', f.mime, 'name', f.name) FROM files f WHERE f.proof_id = p.id LIMIT 1) AS file FROM proofs p ORDER BY p.sent_at DESC LIMIT 3000`, [OUT(me)]),
         goals: await q(`SELECT id, member_id AS who, skill_id AS s, level AS n, due, how, created_at AS at, reached_at AS reached FROM goals WHERE dropped_at IS NULL ORDER BY due`),
@@ -37,8 +41,11 @@ export function routes(db) {
         tips: Object.fromEntries((await q(`SELECT side, asked, months, data, created_at AS at FROM tips`)).filter(x => x.side === 'me' || me.manager).map(x => [x.side, { ai: true, asked: x.asked, months: x.months, ...x.data, at: x.at }])),
       };
     });
-    const count = {}; if (!me.gone) for (const g of data.teamGoals) count[g.s] = Object.values(data.can[g.s] || {}).filter(n => n >= g.n).length;
-    sendJson(c.req, c.res, { ...base, co: { name: me.company_name, type: me.type, sector: me.sector, certs: me.certs, sandbox: me.sandbox, active: !!me.active, ai: me.ai, badgeName: me.badge_name, since: me.company_since, apps: mine.apps }, ...data, asks: mine.asks, count });
+    const count = {}; if (!me.gone) for (const g of data.teamGoals) count[g.s] = data.cover[g.s]?.[g.n - 1] || 0;
+    const known = new Set(data.people.map(p => p.id)), away = [...new Set(data.proofs.map(p => p.who))].filter(x => !known.has(x)); if (away.length) data.people.push(...(await db.system(q => q(`SELECT id, name, title, key FROM members WHERE id = ANY($1)`, [away]))).map(p => ({ ...p, rel: 'guest' })));
+    for (const p of data.proofs) if (p.ask && !known.has(p.ask)) p.ask = 'someone'; for (const p of mine.asks) if (p.ask && !known.has(p.ask)) p.ask = 'someone';      /* a colleague was asked, whose name this person does not get */
+    base.me.leads = !me.gone && (!!me.manager || data.people.some(p => p.rel === 'below' && !p.gone));
+    sendJson(c.req, c.res, { ...base, co: { name: me.company_name, type: me.type, sector: me.sector, certs: me.certs, sandbox: me.sandbox, active: !!me.active, ai: me.ai, badgeName: me.badge_name, since: me.company_since, apps: mine.apps }, ...data, asks: mine.asks, count, cast: mine.cast?.map(({ owner, leads, ...p }) => ({ ...p, role: owner ? pair('Εργοδότης', 'Employer') : leads ? pair('Προϊστάμενος', 'Supervisor') : pair('Εργαζόμενος', 'Employee') })) });
   });
 
   /* ---------- my account ---------- */

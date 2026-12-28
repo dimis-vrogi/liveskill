@@ -71,5 +71,7 @@ export async function makeCompany(tag, people = {}, type = 'con') {
     const { url } = await boss.post(`people/${id}/invite`), b = new Browser(), j = await b.post('join', { token: url.split('/').pop(), name, login: `${name}-${tag}@x.test`, password: PASS, agree: true }); if (j.status !== 200) throw new Error(JSON.stringify(j));
     await db.system(q => q(`UPDATE users SET verified_at = now() WHERE login = $1`, [`${name}-${tag}@x.test`])); b.id = id; out[name] = b;
   }
+  /* the first one at level 2 or above is the supervisor of the others, so they can ask for a confirmation by name */
+  const top = Object.entries(people).find(([, n]) => n >= 2)?.[0]; if (top) for (const name of Object.keys(people)) if (name !== top) { const r = await boss.post(`people/${out[name].id}`, { lead: out[top].id }); if (r.status !== 200) throw new Error(JSON.stringify(r)); }
   out.bossId = s.me.member; return out;
 }

@@ -6,6 +6,8 @@ const any = c => LETTERS[c] ? `[${LETTERS[c]}]` : /\p{L}/u.test(c) ? `[${c}${c.t
 const big = c => { const up = [...(LETTERS[c] || c.toUpperCase())].filter(x => x !== x.toLowerCase()).join(''); return up ? `[${up}]` : any(c); };
 const whole = x => [...plain(x)].map(any).join('');
 
+/* every name in the company, also of people whom whoever asks does not see: all of them are taken out */
+export const everyone = (q, me, now) => q.sys(x => x(`SELECT name FROM members WHERE company_id = $1${now ? ' AND left_at IS NULL' : ''}`, [me.company]));
 export function hider(people, company) {
   const long = [], short = new Set();
   const bare = company.replace(/[\s,]+(Α\.?Ε\.?|Ε\.?Π\.?Ε\.?|Ι\.?Κ\.?Ε\.?|Ο\.?Ε\.?|Ε\.?Ε\.?|Ltd\.?|S\.?A\.?|Inc\.?)$/i, '');

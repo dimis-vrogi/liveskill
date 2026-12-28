@@ -111,14 +111,16 @@ export function world(D, side) {
   const co = side === 'co', me = D.me.member, gone = new Set(D.people.filter(p => p.gone).map(p => p.id)), off = new Set(D.skills.filter(s => s.off).map(s => s.id));
   const days = v => { const a = new Date(/^\d{4}-\d\d-\d\d$/.test(v) ? v + 'T00:00:00' : v), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((a - b) / 864e5); };
   return {
-    type: D.co.type, me, skills: D.skills.filter(s => !s.off), can: D.can, mine: D.lev[me] || {}, names: Object.fromEntries(D.people.map(p => [p.id, p.name])),
+    type: D.co.type, me, skills: D.skills.filter(s => !s.off), can: D.can, cover: D.cover, mine: D.lev[me] || {}, names: Object.fromEntries(D.people.map(p => [p.id, p.name])),
     goals: D.goals.filter(g => !g.reached && !off.has(g.s) && (co ? !gone.has(g.who) : g.who === me)).sort((a, b) => a.due < b.due ? -1 : 1), teamGoals: D.teamGoals.filter(g => !g.reached),
     seen: Object.fromEntries(D.proofs.filter(p => p.who === me && p.state === 'ok').map(p => [p.s, p.seen])), certs: D.certs.filter(c => c.expires && !gone.has(c.who) && days(c.expires) <= 60).length, waits: D.asks.filter(p => days(p.at) < -5).length,
   };
 }
 
 const alone = (w, s, not) => Object.entries(w.can[s.id] || {}).filter(([id, n]) => n >= 2 && id !== not);
-const short = (w, s) => s.tech && alone(w, s).length < s.need;
+/* how many do it alone in the whole company. can holds only the people whose names this person may know */
+const alones = (w, s) => w.cover ? w.cover[s.id]?.[1] || 0 : alone(w, s).length, rated = (w, s) => w.cover ? !!w.cover[s.id] : Object.keys(w.can[s.id] || {}).length > 0;
+const short = (w, s) => s.tech && alones(w, s) < s.need;
 const people = (n, el = ['άτομο', 'άτομα']) => [`${n} ${n === 1 ? el[0] : el[1]}`, `${n} ${n === 1 ? 'person' : 'people'}`];
 
 /* what somebody wrote, read as skills of this company, its missing ones, and whether someone is leaving */
@@ -132,10 +134,10 @@ export function read(w, side, text) {
 
 /* ideas for one person's next goals, best first. asked: the skills that match what they wrote */
 export function ideas(w, asked = []) {
-  const taken = new Set(w.goals.map(g => g.s)), out = [], blank = !w.skills.some(s => s.tech && (w.mine[s.id] ?? null) !== null), known = w.skills.some(s => s.tech && Object.keys(w.can[s.id] || {}).length);      /* somebody new starts from the trade */
+  const taken = new Set(w.goals.map(g => g.s)), out = [], blank = !w.skills.some(s => s.tech && (w.mine[s.id] ?? null) !== null), known = w.skills.some(s => s.tech && rated(w, s));      /* somebody new starts from the trade */
   for (const s of w.skills) {
     const had = w.mine[s.id] ?? null, n = had ?? 0, i = asked.indexOf(s); if (n >= 3 || (i < 0 && (taken.has(s.id) || (had === null && s.tech && !blank)))) continue;
-    const to = Math.min(3, n + 1), have = alone(w, s).length, gap = known && short(w, s) && n < 2, team = [`Η ομάδα χρειάζεται ${people(s.need)[0]} και έχει ${have}.`, `The team needs ${people(s.need)[1]} and has ${have}.`];
+    const to = Math.min(3, n + 1), have = alones(w, s), gap = known && short(w, s) && n < 2, team = [`Η ομάδα χρειάζεται ${people(s.need)[0]} και έχει ${have}.`, `The team needs ${people(s.need)[1]} and has ${have}.`];
     if (i >= 0) out.push({ s, to, w: 10 - i / 10 + (gap ? .05 : 0), why: gap ? [`Ταιριάζει με αυτό που έγραψες. ${team[0]}`, `It fits what you wrote. ${team[1]}`] : had === null ? ['Ταιριάζει με αυτό που έγραψες και θα το ξεκινήσεις από την αρχή.', 'It fits what you wrote, and you would start from the beginning.'] : ['Ταιριάζει με αυτό που έγραψες και έχεις ήδη μια βάση.', 'It fits what you wrote, and you already have a base.'] });
     else if (gap) out.push({ s, to, w: 3, why: team });
     else if (w.seen?.[s.id]) out.push({ s, to, w: 2, why: ['Η τελευταία σου απόδειξη επιβεβαιώθηκε. Είσαι σε καλό σημείο για το επόμενο.', 'Your last proof was confirmed. You are in a good place for the next one.'], seen: w.seen[s.id] });
@@ -172,8 +174,8 @@ export function suggest(w, side, text = '', months = 3) {
     else for (const m of more) out.steps = [TASKS[1][0], TASKS[1][1], ['Γράψε σε μία σελίδα τι έμαθες και δείξε το στον υπεύθυνό σου.', 'Write one page on what you learned and show it to your manager.']].map((x, i) => ({ days: [7, 14, last][i], text: x.map((y, j) => `${m.name[j]}: ${low(y)}`) }));
     out.steps = out.steps.sort((a, b) => a.days - b.days).slice(0, 5); return out;
   }
-  const at = s => alone(w, s).length, risky = w.skills.filter(s => short(w, s)).sort((a, b) => at(a) - at(b)), wanted = r.leaving ? uniq([...risky, ...w.skills.filter(s => s.tech && at(s) === s.need)]) : r.skills.length || r.more.length ? r.skills.filter(s => s.tech) : risky;
-  const blank = !w.skills.some(s => s.tech && Object.keys(w.can[s.id] || {}).length);
+  const at = s => alones(w, s), risky = w.skills.filter(s => short(w, s)).sort((a, b) => at(a) - at(b)), wanted = r.leaving ? uniq([...risky, ...w.skills.filter(s => s.tech && at(s) === s.need)]) : r.skills.length || r.more.length ? r.skills.filter(s => s.tech) : risky;
+  const blank = !w.skills.some(s => s.tech && rated(w, s));
   const state = s => { if (blank) return { have: 0, need: s.need, why: ['Δεν έχουν μπει ακόμη επίπεδα, άρα δεν ξέρουμε ποιος την κάνει.', 'No levels are entered yet, so we don’t know who does it.'] }; const n = at(s), busy = w.goals.filter(g => g.s === s.id).length; return { have: n, need: s.need, why: [`${n ? `Χωρίς βοήθεια: ${people(n)[0]}. Χρειάζεστε ${s.need}.` : 'Δεν το κάνει κανείς χωρίς βοήθεια.'}${busy ? ` Το έχουν στόχο: ${busy}.` : ''}`, `${n ? `${people(n)[1]} ${n === 1 ? 'works' : 'work'} alone. You need ${s.need}.` : 'Nobody does it alone.'}${busy ? ` Working towards it: ${busy}.` : ''}`] }; };
   const list = wanted.slice(0, r.more.length ? 2 : 3).map(s => ({ id: s.id, ...state(s) })), news = (r.empty ? r.extra.slice(0, 1) : r.more.slice(0, 2)).map(m => fresh(m, r.empty ? ['Δουλειά του κλάδου σας που δεν είναι ακόμη στη λίστα.', 'Work in your line of business that is not on your list yet.'] : ['Ταιριάζει με αυτό που γράψατε και δεν είναι στη λίστα σας.', 'It fits what you wrote and is not on your list.']));
   out.skills = [...list, ...news]; const steps = [], gaps = wanted.filter(s => short(w, s)), goalFor = s => w.teamGoals.some(g => g.s === s.id);

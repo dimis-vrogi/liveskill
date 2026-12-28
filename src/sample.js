@@ -121,4 +121,6 @@ export const PEOPLE = [
   { id: 'manos', n: ['Μάνος Ι.', 'Manos I.'], nom: ['ο Μάνος', 'Manos'], acc: ['τον Μάνο', 'Manos'], voc: ['Μάνο', 'Manos'], pm: ['Ασκούμενος μηχανικός', 'Trainee engineer'], con: ['Βοηθός', 'Assistant'], soft: ['Ασκούμενος', 'Intern'], lv: [1, 0, N, N, N, N, N, 0, N, N, 1, 1, 0, 1, 2, 0], pmLv: [0, N, N, 0, 0, 0, N, N, 1, N, 1, 1, 0, 1, 2, 0] },
   { id: 'katerina', n: ['Κατερίνα Κ.', 'Katerina K.'], nom: ['η Κατερίνα', 'Katerina'], acc: ['την Κατερίνα', 'Katerina'], voc: ['Κατερίνα', 'Katerina'], pm: ['Διαχείριση εγγράφων', 'Document controller'], con: ['Βοηθός', 'Assistant'], soft: ['Ασκούμενη', 'Intern'], lv: [0, N, N, N, N, 0, N, N, 0, N, 2, 1, 1, 1, 2, 1], pmLv: [0, N, N, N, N, N, N, N, 3, 0, 2, 1, 1, 1, 2, 1] },
 ];
+/* who reports to whom. Everyone else reports to Giorgos, the employer */
+export const LEADS = { maria: ['eleni', 'katerina'], nikos: ['manos'], petros: ['anna'], kostas: ['sofia'] };
 export const startOf = (p, type) => type === 'pm' ? p.pmLv : p.lv;

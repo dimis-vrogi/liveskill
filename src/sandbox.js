@@ -1,7 +1,7 @@
 /* The invented team of ten that a visitor can try. Each visitor gets a fresh copy, which is deleted after a day. */
 import { random } from './config.js';
 import { Oops } from './http.js';
-import { SAMPLE, PEOPLE, startOf } from './sample.js';
+import { SAMPLE, PEOPLE, LEADS, startOf } from './sample.js';
 import { TYPES } from '../public/js/content.js';
 import { createCompany } from './company.js';
 
@@ -18,6 +18,7 @@ export async function createSandbox(q, type, lang, as) {
     const have = startOf(p, type).map((n, i) => [skills[order[i]], n]).filter(x => x[1] !== null);
     await q(`INSERT INTO levels (company_id, member_id, skill_id, start) SELECT $1, $2, x.s, x.n FROM unnest($3::uuid[], $4::smallint[]) AS x(s, n)`, [company, ids[p.id], have.map(x => x[0]), have.map(x => x[1])]);
   }
+  for (const [who, under] of Object.entries(LEADS)) await q(`UPDATE members SET lead_id = $1 WHERE id = ANY($2)`, [ids[who], under.map(x => ids[x])]);
   for (const p of T.proofs) {
     const at = `${day(p.d)}T09:30:00Z`, by = PEOPLE.find(x => x.id === p.by);
     await q(`INSERT INTO proofs (company_id, member_id, skill_id, kind, level, note, ref, sent_at, ask_id, state, by_id, by_name, by_title, answered_at, feedback) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9, $10, $11, $12, $13, CASE WHEN $10 = 'ok' THEN $8::timestamptz END, $14)`,
