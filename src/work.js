@@ -53,7 +53,8 @@ export function routes(db) {
     const b = await body(c.req, 8e6), mime = magic(b);
     if (!mime) throw new Oops(415, 'Ανεβάστε φωτογραφία (JPG, PNG) ή PDF.', 'Upload a photo (JPG, PNG) or a PDF.', 'type');
     const name = text(decodeURIComponent(String(c.req.headers['x-name'] || '')), 120).replace(/[\\/:*?"<>|]/g, ' ') || (mime === 'application/pdf' ? 'file.pdf' : 'photo.jpg');
-    const used = await db.system(q => q.one(`SELECT count(*) AS n, coalesce(sum(size), 0) AS size FROM files WHERE company_id = $1`, [me.company]));
+    const used = await db.system(q => q.one(`SELECT count(*) AS n, coalesce(sum(size), 0) AS size, (SELECT coalesce(sum(size), 0) FROM files) AS everyone FROM files WHERE company_id = $1`, [me.company]));
+    if (+used.everyone + b.length > cfg.filesInAll * 1e6) { console.log('files: the space for everyone is full (FILES_MB_TOTAL)'); throw new Oops(413, 'Δεν χωρούν άλλα αρχεία αυτή τη στιγμή. Στείλε την απόδειξη με έναν σύνδεσμο ή μία γραμμή.', 'There is no room for more files right now. Send the proof with a link or one line.', 'full'); }
     if (me.sandbox ? used.n >= 10 : used.size + b.length > cfg.filesPerCompany * 1e6) throw new Oops(413, me.sandbox ? 'Η δοκιμή χωρά έως 10 αρχεία.' : 'Ο χώρος της εταιρείας για αρχεία γέμισε. Μιλήστε με τον υπεύθυνο.', me.sandbox ? 'A trial holds up to 10 files.' : 'The company’s space for files is full. Talk to your manager.', 'full');
     const f = await db.tx(who(c), q => q.val(`INSERT INTO files (company_id, member_id, name, mime, size, data) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [me.company, me.member, name, mime, b.length, b]));
     sendJson(c.req, c.res, { id: f, mime, name });

@@ -5,22 +5,27 @@ import { on, Oops, json, sendJson, text, id } from './http.js';
 import { ask, allow } from './ai.js';
 import { member, who } from './company.js';
 import { hider } from './hide.js';
-import { LEVELS, sectorName } from '../public/js/content.js';
+import { bare } from '../public/js/words.js';
+import { LEVELS, COURSES, tasksFor, sectorName } from '../public/js/content.js';
 
 /* what the coach and the suggestions know about one person */
-export async function facts(q, me, L, skill, days) {
-  const levels = await q(`SELECT s.id, s.name_el, s.name_en, s.safe_el, s.safe_en, l.level FROM levels l JOIN skills s ON s.id = l.skill_id WHERE l.member_id = mem() AND s.archived_at IS NULL ORDER BY s.tech DESC, s.pos`), n = s => L ? s.name_en : s.name_el, lv = LEVELS.map(x => x[L]);
-  const rest = await q(`SELECT name_el, name_en FROM skills s WHERE archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM levels l WHERE l.skill_id = s.id AND l.member_id = mem()) ORDER BY tech DESC, pos`);
+export async function facts(q, me, L, skill, days, question = null) {
+  const levels = await q(`SELECT s.id, s.key, s.name_el, s.name_en, s.good_el, s.good_en, s.practice, s.safe_el, s.safe_en, l.level FROM levels l JOIN skills s ON s.id = l.skill_id WHERE l.member_id = mem() AND s.archived_at IS NULL ORDER BY s.tech DESC, s.pos`), n = s => L ? s.name_en : s.name_el, lv = LEVELS.map(x => x[L]);
+  const rest = await q(`SELECT id, key, name_el, name_en, good_el, good_en, practice FROM skills s WHERE archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM levels l WHERE l.skill_id = s.id AND l.member_id = mem()) ORDER BY tech DESC, pos`);
   const goals = await q(`SELECT g.level, g.due, g.how, s.name_el, s.name_en FROM goals g JOIN skills s ON s.id = g.skill_id WHERE g.member_id = mem() AND g.reached_at IS NULL AND g.dropped_at IS NULL ORDER BY g.due`);
   const proofs = await q(`SELECT p.sent_at::date AS day, p.level, p.state, p.note, p.ref, p.feedback, p.by_title, s.name_el, s.name_en FROM proofs p JOIN skills s ON s.id = p.skill_id WHERE p.member_id = mem() AND p.state <> 'void' AND p.sent_at > now() - make_interval(days => $1) ORDER BY p.sent_at DESC LIMIT 25`, [days || 365]);
   const certs = await q(`SELECT name, expires FROM certs WHERE member_id = mem() AND removed_at IS NULL AND (expires IS NULL OR expires >= today())`), about = levels.find(s => s.id === skill) || (skill && await q.one(`SELECT name_el, name_en, safe_el, safe_en FROM skills WHERE id = $1`, [skill])), state = { ok: 'confirmed', wait: 'waiting for confirmation', back: 'sent back, not confirmed' };
+  /* what LiveSkill itself has for their skills: courses by name, and the exercise for the next level of the skills this is about */
+  const every = [...levels, ...rest], courses = question === null ? [] : COURSES.filter(c => every.some(s => c.s.includes(s.key))).map(c => `${c.name[L]} (${c.by}, ${c.info[L]}), for ${every.filter(s => c.s.includes(s.key)).map(n).join(' and ')}`);
+  const near = bare(question || '').split(' ').filter(x => x.length > 3).map(x => x.slice(0, 5)), on = every.filter(s => s.id === skill || goals.some(g => g.name_el === s.name_el) || bare(n(s)).split(' ').some(x => near.includes(x.slice(0, 5)) && x.length > 3)).slice(0, 4);
+  const tries = question === null ? [] : on.filter(s => (s.level ?? 0) < 3).map(s => `${n(s)}, to level ${(s.level ?? 0) + 1}: ${tasksFor(s.key, (s.level ?? 0) + 1, { practice: s.practice, good: [s.good_el, s.good_en] })[0][L]}`);
   return `Job title: ${me.title || 'not given'}. Kind of company: ${sectorName(me.type, me.sector)[1]}. Today: ${new Date().toISOString().slice(0, 10)}.
 Levels mean: 0 ${lv[0]}, 1 ${lv[1]}, 2 ${lv[2]}, 3 ${lv[3]}.
 Skills where they have a level: ${levels.map(s => `${n(s)} ${s.level}`).join('; ') || 'none yet'}.
 Other skills on the company's list, where they have no level yet but can set a goal: ${rest.map(n).join('; ') || 'none'}.
 Goals: ${goals.map(g => `${n(g)} to level ${g.level} by ${g.due}, plan: ${g.how}`).join('; ') || 'none'}.
 Proofs sent${days ? ` in the last ${days} days` : ''}: ${proofs.map(p => `[${p.day}, ${n(p)}, level ${p.level}, ${state[p.state]}${p.ref ? `, ${p.ref}` : ''}: ${p.note || 'no note'}${p.feedback ? ` | comment from ${p.by_title || 'a colleague'}: ${p.feedback}` : ''}]`).join(' ') || 'none'}.
-Valid certificates: ${certs.map(x => x.name + (x.expires ? ` until ${x.expires}` : '')).join('; ') || 'none'}.${about ? `
+${courses.length ? `Free courses you may recommend, only by these names: ${courses.join('; ')}. The button “${L ? 'Free courses' : 'Δωρεάν μαθήματα'}” on this page has the links.\n` : ''}${tries.length ? `Exercises made for them: ${tries.join('; ')}.\n` : ''}Valid certificates: ${certs.map(x => x.name + (x.expires ? ` until ${x.expires}` : '')).join('; ') || 'none'}.${about ? `
 The skill they are asking about: ${n(about)}.${about.safe_en ? ` Safety rule for it: ${L ? about.safe_en : about.safe_el}` : ''}` : ''}`;
 }
 export const SAFE = 'Safety comes first: for electrical, height, refrigerant, gas, lifting or site work never explain or suggest doing something without the licence, the training or the protective gear it needs, and say to work with a qualified colleague.';
@@ -42,7 +47,7 @@ export function routes(db) {
     allow(me);
     const skill = b.skill ? id(b.skill) : null, days = b.mode === 'review' ? (+b.days === 7 ? 7 : 30) : 0;
     const question = b.mode === 'review' ? [`Πώς με βοήθησε η δουλειά μου ${days === 7 ? 'αυτή την εβδομάδα' : 'αυτόν τον μήνα'};`, `How did my work help me ${days === 7 ? 'this week' : 'this month'}?`][L] : b.mode === 'polish' ? ['Γράψ’ το πιο φυσικά', 'Make it read better'][L] : text(b.q, 400, 2, 'Γράψε την ερώτησή σου.', 'Write your question.');
-    const { f, names } = await db.tx(who(c), async q => ({ f: await facts(q, me, L, skill, days), names: [...new Set([me.name, me.member_name, ...(await q(`SELECT name FROM members UNION SELECT by_name FROM proofs WHERE member_id = mem()`)).map(x => x.name)])].filter(Boolean) }));
+    const { f, names } = await db.tx(who(c), async q => ({ f: await facts(q, me, L, skill, days, b.mode ? '' : question), names: [...new Set([me.name, me.member_name, ...(await q(`SELECT name FROM members UNION SELECT by_name FROM proofs WHERE member_id = mem()`)).map(x => x.name)])].filter(Boolean) }));
     const { hide, bring } = hider(names, me.company_name);          /* names leave as {1}, {2} and come back in the answer */
     const task = b.mode === 'review' ? `Write a short progress review of the last ${days} days. For each skill they have a goal in or sent a proof for, say in one or two sentences how the work they sent helped that skill, naming the actual proof. Then give one next step. If they sent nothing, say so kindly and suggest one small proof.`
       : b.mode === 'polish' ? `Rewrite the text below so it reads naturally in the first person, for a CV or LinkedIn. Keep every fact, date and code such as {1}, and add nothing.\nTEXT\n${hide(text(b.text, 2500, 5))}` : `Answer this question from the employee.\nQUESTION\n${question}`;

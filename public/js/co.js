@@ -1,4 +1,5 @@
 /* The company's pages. A manager sees confirmed skills, goals and certificates. Never the coach, a streak or a proof that was not confirmed. */
+import { flat } from './words.js';
 import { sectorField, adaptBox, nameList } from './more.js';
 import { LEVELS, TYPES, KINDS, LICENCE } from './content.js';
 import { S, D, t, L, H, esc, icon, quote, many, day0, iso, at, gap, date, ago, me, mine, type, skills, skill, team, person, lvl, able, risks, fresh, goalState, forMe, left, what, lv, track, both, face, named, chip, goalChip, daysLeft, head, btn, dot } from './core.js';
@@ -19,6 +20,8 @@ export function steps() {
   ];
 }
 
+/* a field that keeps only the people it matches, for bigger teams */
+const finder = () => team().length > 12 ? `<div class="finder no-print"><label for="whoq">${t('Βρείτε κάποιον', 'Find someone')}</label><input type="text" inputmode="search" id="whoq" autocomplete="off" placeholder="${t('Όνομα ή θέση', 'Name or job title')}"><p class="mut small" id="whonone" role="status" hidden>${t('Δεν βρέθηκε κανείς.', 'Nobody found.')}</p></div>` : '';
 function grid() {
   const cols = [...skills().filter(s => s.tech), null, ...skills().filter(s => !s.tech)], fill = S.fill;
   const cell = (p, s) => {
@@ -26,9 +29,9 @@ function grid() {
     if (fill && !proven) { const v = fill[p.id] && s.id in fill[p.id] ? fill[p.id][s.id] : start; return `<button type="button" class="${v === null ? 'no' : 'v' + v}" data-do="cycle" data-who="${p.id}" data-s="${s.id}" aria-label="${label}: ${v ?? t('κενό', 'blank')}">${v ?? '–'}</button>`; }
     return n === null ? '<span class="no"></span>' : `<button type="button" class="v${n}" data-do="dialog" data-v="why" data-who="${p.id}" data-s="${s.id}" ${fill ? 'disabled style="outline:0"' : ''} aria-label="${label}: ${n}">${n}</button>`;
   };
-  return `<div class="scroll"><table class="grid"><thead><tr><th class="name"><span class="vh">${t('Όνομα', 'Name')}</span></th>${cols.map(s => s ? `<th class="v" scope="col"><span>${H(s.name)}</span></th>` : '<td class="gap"></td>').join('')}</tr></thead><tbody>
+  return `${finder()}<div class="scroll ${team().length > 12 ? 'tall' : ''}"><table class="grid"><thead><tr><th class="name"><span class="vh">${t('Όνομα', 'Name')}</span></th>${cols.map(s => s ? `<th class="v" scope="col"><span>${H(s.name)}</span></th>` : '<td class="gap"></td>').join('')}</tr></thead><tbody>
     <tr class="sum"><th class="name" scope="row">${t('Χωρίς βοήθεια', 'Work alone')}</th>${cols.map(s => { if (!s) return '<td class="gap"></td>'; const n = able(s.id).length; return `<td class="${s.tech && n < s.need && !fresh() ? 'bad' : ''}">${s.tech ? `${n}/${s.need}` : n}</td>`; }).join('')}</tr>
-    ${team().map(p => `<tr><th class="name" scope="row">${fill ? esc(p.name) : named(p)}</th>${cols.map(s => s ? `<td>${cell(p, s)}</td>` : '<td class="gap"></td>').join('')}</tr>`).join('')}</tbody></table></div>`;
+    ${team().map(p => `<tr data-find="${esc(flat(`${p.name} ${p.title}`))}"><th class="name" scope="row">${fill ? esc(p.name) : named(p)}</th>${cols.map(s => s ? `<td>${cell(p, s)}</td>` : '<td class="gap"></td>').join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 const legend = () => `<div class="key">${LEVELS.map((x, i) => `<span>${lv(i)}${H(x)}</span>`).join('')}<span>${t('Κενό: δεν έχει μπει επίπεδο', 'Blank: no level entered')}</span></div>`;
 const changes = () => Object.values(S.fill || {}).reduce((n, x) => n + Object.keys(x).length, 0);
@@ -90,7 +93,7 @@ export const CO = {
     const all = D().people.filter(p => !p.gone), old = D().people.filter(p => p.gone), fresh = all.filter(p => !p.joined && p.id !== mine()), sand = D().co.sandbox;
     const chipOf = p => ({ in: chip('', t('Μπήκε', 'Joined')), asked: chip('wait', t('Προσκλήθηκε', 'Invited')), new: chip('plain', t('Χωρίς πρόσκληση', 'Not invited')) })[state(p)];
     return head(t('Άτομα', 'People'), t(`${many(all.length, 'άτομο', 'άτομα')}, ${many(all.filter(p => p.joined).length, 'έχει', 'έχουν')} μπει.`, `${many(all.length, 'person', 'people')}, ${all.filter(p => p.joined).length} have joined.`), `<div class="row">${btn(t('Προσθήκη ατόμων', 'Add people'), 'dialog', 'data-v="people"', '', 'plus')}<a class="btn line" href="/app/import">${icon('sheet')}${t('Από Excel', 'From Excel')}</a>${fresh.length > 1 && !sand ? btn(t('Προσκλήσεις για όλους', 'Invite everyone'), 'inviteall', '', 'line', 'send') : ''}</div>`) +
-      `<ul class="list ppl">${all.map(p => `<li><a class="who" href="/app/person/${p.id}">${face(p)}<div><b>${esc(p.name)}</b><br><span>${esc([p.title, p.owner ? t('Υπεύθυνος λογαριασμού', 'Account owner') : p.manager ? t('Βλέπει την εταιρεία', 'Sees the company page') : ''].filter(Boolean).join(', ') || t('Χωρίς θέση', 'No job title'))}</span></div></a><div>${sand ? '' : chipOf(p)}${p.email ? `<br><span class="small mut" style="overflow-wrap:anywhere">${esc(p.email)}</span>` : ''}</div><div class="acts">${p.joined && p.email?.includes('@') || p.id === mine() || sand ? '' : `<button type="button" class="link" data-do="invite" data-id="${p.id}">${p.joined ? t('Νέος σύνδεσμος εισόδου', 'New sign-in link') : p.invited ? t('Νέα πρόσκληση', 'Invite again') : t('Πρόσκληση', 'Invite')}</button>`}<button type="button" class="link" data-do="dialog" data-v="person" data-id="${p.id}">${t('Αλλαγή', 'Change')}</button></div></li>`).join('')}</ul>` +
+      finder() + `<ul class="list ppl">${all.map(p => `<li data-find="${esc(flat(`${p.name} ${p.title} ${p.email || ''}`))}"><a class="who" href="/app/person/${p.id}">${face(p)}<div><b>${esc(p.name)}</b><br><span>${esc([p.title, p.owner ? t('Υπεύθυνος λογαριασμού', 'Account owner') : p.manager ? t('Βλέπει την εταιρεία', 'Sees the company page') : ''].filter(Boolean).join(', ') || t('Χωρίς θέση', 'No job title'))}</span></div></a><div>${sand ? '' : chipOf(p)}${p.email ? `<br><span class="small mut" style="overflow-wrap:anywhere">${esc(p.email)}</span>` : ''}</div><div class="acts">${p.joined && p.email?.includes('@') || p.id === mine() || sand ? '' : `<button type="button" class="link" data-do="invite" data-id="${p.id}">${p.joined ? t('Νέος σύνδεσμος εισόδου', 'New sign-in link') : p.invited ? t('Νέα πρόσκληση', 'Invite again') : t('Πρόσκληση', 'Invite')}</button>`}<button type="button" class="link" data-do="dialog" data-v="person" data-id="${p.id}">${t('Αλλαγή', 'Change')}</button></div></li>`).join('')}</ul>` +
       (old.length ? `<section class="part"><h2>${t('Έφυγαν', 'Left the company')}</h2><ul class="list ppl">${old.map(p => `<li><a class="who" href="/app/person/${p.id}">${face(p)}<div><b>${esc(p.name)}</b><br><span>${esc(p.title)}</span></div></a><div></div><div class="acts"><button type="button" class="link" data-do="back" data-id="${p.id}">${t('Επέστρεψε', 'Came back')}</button></div></li>`).join('')}</ul></section>` : '') +
       `<p class="hint" style="margin-top:18px">${t('Πριν βάλετε κάποιον, ενημερώστε τον τι κρατά το LiveSkill και ποιος το βλέπει.', 'Before you add someone, tell them what LiveSkill keeps and who sees it.')} <a href="/privacy" target="_blank">${t('Απόρρητο', 'Privacy')}</a></p>`;
   },

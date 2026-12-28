@@ -40,6 +40,10 @@ test('the coach knows the whole list, and weak pages are never sources', async (
   const name = { el: 'Κάτι καινούριο', en: 'Something new' }; answers['/claude/v1/messages'] = (old => b => b.output_config?.format && !b.tools ? { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ name, good: name, safe: { el: '', en: '' }, first: name, alone: name }) }] } : old(b))(answers['/claude/v1/messages']);
   const r = await A.boss.post('skills/look', { name: 'Κάτι καινούριο' }); assert.deepEqual(r.links?.map(l => l.url), ['https://www.elinyae.gr/d', 'https://site.example/c']); assert.ok(seen.find(b => b.tools).tools[0].blocked_domains.includes('indeed.com')); delete answers['/claude/v1/messages'];
 });
+test('the coach may name the ready courses and the exercise of the skill it is asked about', async () => {
+  const seen = []; answers['/claude/v1/messages'] = b => { seen.push(b); return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Ναι.' }] }; }; await A.eleni.post('coach', { q: 'Πώς μαθαίνω για τον πίνακα;' }); delete answers['/claude/v1/messages'];
+  const x = seen[0].messages[0].content; assert.match(x, /Free courses you may recommend[^\n]*Schneider/); assert.match(x, /Exercises made for them:[^\n]*Πίνακας, to level 1/);
+});
 test('a skill under another name is recognised, and a different one is not', () => {
   for (const [a, b] of [['Διαχείριση υπεργολάβων', 'Συντονισμός υπεργολάβων'], ['Έλεγχος κόστους', 'Διαχείριση κόστους'], ['Site safety', 'Safety on site']]) assert.ok(alike(a, b), `${a} / ${b}`);
   for (const [a, b] of [['Έλεγχος κόστους', 'Έλεγχος ποιότητας'], ['Διαχείριση συμβάσεων', 'Διαχείριση κινδύνων'], ['Βαφή μαλλιών', 'Κούρεμα μαλλιών']]) assert.ok(!alike(a, b), `${a} / ${b}`);

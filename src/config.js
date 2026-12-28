@@ -33,7 +33,8 @@ export const cfg = {
   google: { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), authUrl: env('GOOGLE_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth'), tokenUrl: env('GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token') },
   slack: { id: env('SLACK_CLIENT_ID'), secret: env('SLACK_CLIENT_SECRET'), signing: env('SLACK_SIGNING_SECRET'), url: env('SLACK_URL', 'https://slack.com') },
   teams: { id: env('TEAMS_APP_ID'), secret: env('TEAMS_APP_SECRET'), tenant: env('TEAMS_TENANT_ID'), login: env('TEAMS_LOGIN_URL', 'https://login.microsoftonline.com'), keys: env('TEAMS_KEYS_URL', 'https://login.botframework.com/v1/.well-known/keys') },
-  filesPerCompany: +env('FILES_MB_PER_COMPANY', '1000'),
+  filesPerCompany: +env('FILES_MB_PER_COMPANY', '100'),
+  filesInAll: +env('FILES_MB_TOTAL', '300'),                       /* files are kept in the database, and the free one holds 500 MB. Raise both on a paid plan */
   github: env('GITHUB_URL', 'https://api.github.com'),
   quiet: env('QUIET') === '1',
 };
