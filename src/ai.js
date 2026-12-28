@@ -45,7 +45,8 @@ const rank = h => /(^|\.)gov(\.[a-z]{2})?$|(^|\.)europa\.eu$|(^|\.)(eoppep|eliny
 const title = x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 90);
 export async function research(db, me, question, { keep = false } = {}) {
   if (!cfg.ai.claude || !cfg.ai.searches) return null;
-  const key = keep && crypto.createHash('sha256').update(question).digest('hex');
+  /* the rules are part of the key: when they change, what was found under the old ones is not used again */
+  const key = keep && crypto.createHash('sha256').update(RESEARCH + WEAK + weak + rank + question).digest('hex');
   try {
     const old = key && await db.system(q => q.one(`SELECT data FROM lookups WHERE key = $1 AND created_at > now() - interval '30 days'`, [key])); if (old) return old.data;
     if ((me.sandbox && !limit('research trials', Math.ceil(cfg.ai.searches / 5), 1440, true)) || !limit('research everyone', cfg.ai.searches, 1440, true)) return null;
